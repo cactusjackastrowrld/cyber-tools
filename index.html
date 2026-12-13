@@ -24,6 +24,7 @@
   <script src="js/mpesa-poster.js" defer></script>
   <script src="js/rental-poster.js" defer></script>
   <script src="js/forms-print.js" defer></script>
+  <script src="js/cards-duplex.js" defer></script>
 </head>
 <body>
   <canvas id="stars" aria-hidden="true"></canvas>
@@ -39,7 +40,8 @@
       </div>
 
       <nav class="tabs" role="tablist">
-        <button class="chip on" data-tab="grid" role="tab" aria-selected="true">🖼️ Photo &amp; ID Grid</button>
+        <button class="chip on" data-tab="grid" role="tab" aria-selected="true">🖼️ Photo &amp; Passport</button>
+        <button class="chip" data-tab="cards" role="tab" aria-selected="false">🪪 Cards (Front/Back)</button>
         <button class="chip" data-tab="mpesa" role="tab" aria-selected="false">💳 Payment Posters</button>
         <button class="chip" data-tab="rental" role="tab" aria-selected="false">🏠 Vacant Rooms</button>
         <button class="chip" data-tab="forms" role="tab" aria-selected="false">📋 Quick Forms</button>
@@ -80,6 +82,7 @@
           <div class="quick-tools">
             <button id="btnAutoCropAll" class="btn alt btn-sm" disabled title="Auto-trim borders on all images">✂️ Auto-Crop All</button>
             <button id="btnEnhanceAll" class="btn alt btn-sm" disabled title="Toggle CamScanner document enhance on all">✨ Scan Enhance All</button>
+            <button id="btnAddPage" class="btn alt btn-sm" disabled title="Add an extra blank page to drag or copy photos onto">➕ Add Page</button>
           </div>
 
           <div id="statsBar" class="stats-bar hidden">
@@ -628,14 +631,123 @@
     </div>
   </section>
 
-  <!-- ==================== MANUAL CROP MODAL ==================== -->
+  <!-- ==================== TAB 8: DOUBLE-SIDED BUSINESS / ID CARDS ==================== -->
+  <section id="tab-cards" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c0">
+          <h2>1. Front &amp; Back Scans</h2>
+          <div class="card-side-box">
+            <div class="card-side-head">
+              <strong>Front Side (Page 1)</strong>
+              <label class="btn alt btn-sm">Upload Front<input id="cardFrontInput" type="file" accept="image/*" hidden /></label>
+            </div>
+            <img id="cardFrontThumb" class="side-thumb hidden" alt="Front side preview" />
+            <div class="quick-tools">
+              <button id="btnCardFrontCrop" class="btn alt btn-sm" disabled>✂️ Auto-Crop</button>
+              <button id="btnCardFrontRot" class="btn alt btn-sm" disabled>↻ Rotate</button>
+            </div>
+          </div>
+
+          <div class="card-side-box">
+            <div class="card-side-head">
+              <strong>Back Side (Page 2)</strong>
+              <label class="btn alt btn-sm">Upload Back<input id="cardBackInput" type="file" accept="image/*" hidden /></label>
+            </div>
+            <img id="cardBackThumb" class="side-thumb hidden" alt="Back side preview" />
+            <div class="quick-tools">
+              <button id="btnCardBackCrop" class="btn alt btn-sm" disabled>✂️ Auto-Crop</button>
+              <button id="btnCardBackRot" class="btn alt btn-sm" disabled>↻ Rotate</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card c1">
+          <h2>2. Precision Cut &amp; Duplex</h2>
+          <div class="field">
+            <label for="cardPreset">Card Sheet Layout</label>
+            <select id="cardPreset">
+              <option value="biz_10" selected>Business Card 10-up (2×5 A4 Portrait · 90×50 mm)</option>
+              <option value="biz_9">Business Card 9-up (3×3 A4 Landscape · 90×50 mm)</option>
+              <option value="id_10">ID / DL Card 10-up (2×5 A4 Portrait · 85.6×54 mm)</option>
+              <option value="id_8">ID / DL Card 8-up (2×4 A4 Portrait · 85.6×54 mm)</option>
+            </select>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cardGap">Gap (mm)</label>
+              <input id="cardGap" type="number" min="0" max="10" step="0.5" value="2" />
+            </div>
+            <div class="field">
+              <label for="cardShiftX">Back Shift X (mm)</label>
+              <input id="cardShiftX" type="number" min="-8" max="8" step="0.5" value="0" />
+            </div>
+            <div class="field">
+              <label for="cardShiftY">Back Shift Y (mm)</label>
+              <input id="cardShiftY" type="number" min="-8" max="8" step="0.5" value="0" />
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <input id="cardCropMarks" type="checkbox" checked />
+            <span>Outer printer crop marks (clean cuts, no ink on cards)</span>
+          </label>
+          <label class="toggle-row">
+            <input id="cardMirrorBack" type="checkbox" checked />
+            <span>Mirror back columns for flipping paper (duplex)</span>
+          </label>
+
+          <div class="action-row">
+            <button id="btnCardPdf" class="btn" disabled>📄 Download 2-Page PDF</button>
+            <button id="btnCardPrint" class="btn alt" disabled>🖨️ Print</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2>Double-Sided Card Sheet Preview</h2>
+          <span id="cardStatus" class="status-text">Upload Front &amp; Back of a business card or ID for precision duplex printing</span>
+        </div>
+        <div class="duplex-grid">
+          <div class="duplex-page">
+            <div class="page-label">Page 1 — Fronts</div>
+            <canvas id="cardFrontPreview" class="duplex-canvas"></canvas>
+          </div>
+          <div class="duplex-page">
+            <div class="page-label">Page 2 — Backs (Aligned for Flip)</div>
+            <canvas id="cardBackPreview" class="duplex-canvas"></canvas>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== DRAG COPY / MOVE POPOVER ==================== -->
+  <div id="dropActionMenu" class="drop-action-menu hidden">
+    <button id="btnDropCopy" class="btn btn-sm">📋 Copy Here</button>
+    <button id="btnDropMove" class="btn alt btn-sm">↔️ Move Here</button>
+    <button id="btnDropCancel" class="btn alt btn-sm">✕</button>
+  </div>
+
+  <!-- ==================== MANUAL CROP & PASSPORT BG MODAL ==================== -->
   <div id="cropModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>✂️ Crop &amp; Scan Adjust</h3>
+        <h3>✂️ Crop &amp; Passport Background</h3>
         <button id="btnCropClose" class="btn alt btn-sm">✕</button>
       </div>
-      <p class="helper-text">Drag on the image to draw your crop box, or click Auto-Crop to trim edges automatically.</p>
+      <p class="helper-text">Drag on the image to crop smoothly, click Auto-Crop, or change passport background color (Blue / White / Green / Red).</p>
+
+      <div class="bg-bar">
+        <div id="bgSwatches" class="bg-swatches"></div>
+        <div class="bg-tol">
+          <label for="rngBgTol">Edge Sensitivity: <strong id="lblBgTol">58</strong></label>
+          <input id="rngBgTol" type="range" min="20" max="110" step="2" value="58" />
+        </div>
+      </div>
+
       <div class="crop-stage">
         <canvas id="cropCanvas"></canvas>
       </div>
@@ -643,7 +755,7 @@
         <button id="btnCropAuto" class="btn alt">🪄 Auto-Crop Edges</button>
         <button id="btnCropRotate" class="btn alt">↻ Rotate 90°</button>
         <button id="btnCropReset" class="btn alt">Reset</button>
-        <button id="btnCropApply" class="btn">✅ Apply Crop</button>
+        <button id="btnCropApply" class="btn">✅ Apply</button>
       </div>
     </div>
   </div>

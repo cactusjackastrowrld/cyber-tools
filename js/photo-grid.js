@@ -15,10 +15,21 @@
     passport_us: { w: 51, h: 51 },
   };
 
+  const BG_PRESETS = [
+    { key: "original", label: "Original", color: "transparent" },
+    { key: "#0047FF", label: "Blue", color: "#0047FF" },
+    { key: "#FFFFFF", label: "White", color: "#FFFFFF" },
+    { key: "#00A651", label: "Green", color: "#00A651" },
+    { key: "#D90429", label: "Red", color: "#D90429" },
+    { key: "#38BDF8", label: "Sky", color: "#38BDF8" },
+  ];
+
   const state = {
-    items: [], // { id, name, file, origUrl, previewUrl, hash, rotation, crop:{x,y,w,h}, enhanced }
+    // slots is a sparse array of item objects or null (allows dragging to any slot & blank pages!)
+    slots: [], // each non-null: { id, name, file, origUrl, previewUrl, hash, rotation, crop:{x,y,w,h}, enhanced, bgColor, bgTol }
+    extraPages: 0,
     nextId: 1,
-    editingId: null,
+    dragFromSlot: null,
   };
 
   // DOM refs
@@ -28,6 +39,7 @@
   const chkDedup = document.getElementById("chkDedup");
   const btnAutoCropAll = document.getElementById("btnAutoCropAll");
   const btnEnhanceAll = document.getElementById("btnEnhanceAll");
+  const btnAddPage = document.getElementById("btnAddPage");
   const statsBar = document.getElementById("statsBar");
   const statUnique = document.getElementById("statUnique");
   const statPages = document.getElementById("statPages");
@@ -57,7 +69,14 @@
   const previewTitle = document.getElementById("previewTitle");
   const statusText = document.getElementById("statusText");
 
-  // Crop Modal DOM
+  // Drag Copy/Move Popover
+  const dropActionMenu = document.getElementById("dropActionMenu");
+  const btnDropCopy = document.getElementById("btnDropCopy");
+  const btnDropMove = document.getElementById("btnDropMove");
+  const btnDropCancel = document.getElementById("btnDropCancel");
+  let pendingDrop = null;
+
+  // Crop & BG Modal DOM
   const cropModal = document.getElementById("cropModal");
   const cropCanvas = document.getElementById("cropCanvas");
   const btnCropClose = document.getElementById("btnCropClose");
@@ -65,6 +84,11 @@
   const btnCropRotate = document.getElementById("btnCropRotate");
   const btnCropReset = document.getElementById("btnCropReset");
   const btnCropApply = document.getElementById("btnCropApply");
+  const bgSwatchesEl = document.getElementById("bgSwatches");
+  const rngBgTol = document.getElementById("rngBgTol");
+  const lblBgTol = document.getElementById("lblBgTol");
+
+  let skippedDupesCount = 0;
 
   function naturalSort(a, b) {
     return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
@@ -81,9 +105,8 @@
     let h1 = 0xdeadbeef ^ bytes.length;
     let h2 = 0x41c6ce57 ^ bytes.length;
     for (let i = 0; i < bytes.length; i++) {
-      const ch = bytes[i];
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
+      h1 = Math.imul(h1 ^ bytes[i], 2654435761);
+      h2 = Math.imul(h2 ^ bytes[i], 1597334677);
     }
     return `${bytes.length}-${(h2 >>> 0).toString(16)}-${(h1 >>> 0).toString(16)}`;
   }
@@ -101,6 +124,7 @@
     return (
       item.rotation === 0 &&
       !item.enhanced &&
+      (!item.bgColor || item.bgColor === "original") &&
       item.crop.x === 0 &&
       item.crop.y === 0 &&
       item.crop.w === 1 &&
@@ -108,17 +132,23 @@
     );
   }
 
-  /**
-   * Renders an item with its current rotation, crop, and scan-enhance to a canvas.
-   */
-  async function renderItemToCanvas(item, maxDim = 2200) {
+  function cloneItem(item) {
+    return {
+      ...item,
+      id: state.nextId++,
+      crop: { ...item.crop },
+      // Share origUrl safely; previewUrl will be regenerated if edited independently
+      sharedOrig: true,
+    };
+  }
+
+  async function renderItemToCanvas(item, maxDim = 2000) {
     const img = await loadImageElement(item.origUrl);
     const rot = ((item.rotation % 360) + 360) % 360;
     const swap = rot === 90 || rot === 270;
     const rotW = swap ? img.naturalHeight : img.naturalWidth;
     const rotH = swap ? img.naturalWidth : img.naturalHeight;
 
-    // 1. Rotate into full rotated canvas (capped to maxDim for speed)
     const scale = Math.min(1, maxDim / Math.max(rotW, rotH));
     const rw = Math.max(1, Math.round(rotW * scale));
     const rh = Math.max(1, Math.round(rotH * scale));
@@ -137,7 +167,6 @@
       rctx.drawImage(img, -rw / 2, -rh / 2, rw, rh);
     }
 
-    // 2. Crop from rotated canvas
     const sx = Math.round(item.crop.x * rw);
     const sy = Math.round(item.crop.y * rh);
     const sw = Math.max(1, Math.round(item.crop.w * rw));
@@ -149,7 +178,9 @@
     const octx = out.getContext("2d", { willReadFrequently: true });
     octx.drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
 
-    // 3. Optional CamScanner enhance
+    if (item.bgColor && item.bgColor !== "original") {
+      Astro.replacePassportBackground(octx, sw, sh, item.bgColor, item.bgTol || 58);
+    }
     if (item.enhanced) {
       Astro.applyScanEnhance(octx, sw, sh);
     }
@@ -158,17 +189,11 @@
 
   async function refreshItemPreview(item) {
     if (isUnmodified(item)) {
-      if (item.previewUrl && item.previewUrl !== item.origUrl) {
-        URL.revokeObjectURL(item.previewUrl);
-      }
       item.previewUrl = item.origUrl;
       return;
     }
-    const canvas = await renderItemToCanvas(item, 900);
+    const canvas = await renderItemToCanvas(item, 720);
     const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.88));
-    if (item.previewUrl && item.previewUrl !== item.origUrl) {
-      URL.revokeObjectURL(item.previewUrl);
-    }
     item.previewUrl = URL.createObjectURL(blob);
   }
 
@@ -177,9 +202,6 @@
     return selOrientation.value === "landscape" ? { width: h, height: w } : { width: w, height: h };
   }
 
-  /**
-   * Computes exact cell boxes (in mm from top-left) for a single page.
-   */
   function getPageLayoutMm() {
     const pageMm = getPageMm();
     const margin = Math.max(0, parseFloat(inpMargin.value) || 0);
@@ -242,16 +264,15 @@
     return { pageMm, cols, rows, cellW, cellH, cells };
   }
 
-  function getActiveItems() {
-    if (!chkDedup.checked) return state.items;
-    const seen = new Set();
-    const out = [];
-    for (const item of state.items) {
-      if (seen.has(item.hash)) continue;
-      seen.add(item.hash);
-      out.push(item);
+  function findNextFreeSlot(startAt = 0) {
+    for (let i = startAt; i < state.slots.length; i++) {
+      if (!state.slots[i]) return i;
     }
-    return out;
+    return state.slots.length;
+  }
+
+  function countFilledSlots() {
+    return state.slots.filter(Boolean).length;
   }
 
   async function addFiles(fileList) {
@@ -265,12 +286,21 @@
     }
 
     statusText.textContent = `Loading ${files.length} image(s)...`;
+    const existingHashes = new Set(state.slots.filter(Boolean).map((x) => x.hash));
+    let added = 0;
+    let skipped = 0;
 
     for (const file of files) {
       const buf = await file.arrayBuffer();
       const hash = await hashBuffer(buf);
+      if (chkDedup.checked && existingHashes.has(hash)) {
+        skipped++;
+        continue;
+      }
+      existingHashes.add(hash);
       const url = URL.createObjectURL(file);
-      state.items.push({
+      const idx = findNextFreeSlot();
+      state.slots[idx] = {
         id: state.nextId++,
         name: file.name,
         file,
@@ -280,44 +310,52 @@
         rotation: 0,
         crop: { x: 0, y: 0, w: 1, h: 1 },
         enhanced: false,
-      });
+        bgColor: "original",
+        bgTol: 58,
+      };
+      added++;
     }
 
+    skippedDupesCount += skipped;
     renderPreview();
-    Astro.showToast(`Added ${files.length} image(s).`);
+    Astro.showToast(
+      skipped > 0
+        ? `Added ${added} image(s) (${skipped} duplicate${skipped === 1 ? "" : "s"} skipped).`
+        : `Added ${added} image(s).`
+    );
   }
 
-  function removeItem(id) {
-    const idx = state.items.findIndex((x) => x.id === id);
-    if (idx !== -1) {
-      const it = state.items[idx];
-      URL.revokeObjectURL(it.origUrl);
-      if (it.previewUrl && it.previewUrl !== it.origUrl) URL.revokeObjectURL(it.previewUrl);
-      state.items.splice(idx, 1);
-      renderPreview();
+  function duplicateSlotItem(slotIdx, copies = 1) {
+    const item = state.slots[slotIdx];
+    if (!item) return;
+    for (let c = 0; c < copies; c++) {
+      const freeIdx = findNextFreeSlot(slotIdx + 1);
+      state.slots[freeIdx] = cloneItem(item);
     }
+    renderPreview();
+    Astro.showToast(`Added ${copies} cop${copies === 1 ? "y" : "ies"} of ${item.name}!`);
   }
 
-  function moveItem(id, dir) {
-    const idx = state.items.findIndex((x) => x.id === id);
-    const target = idx + dir;
-    if (idx < 0 || target < 0 || target >= state.items.length) return;
-    [state.items[idx], state.items[target]] = [state.items[target], state.items[idx]];
+  function removeSlot(slotIdx) {
+    state.slots[slotIdx] = null;
+    // Trim trailing nulls
+    while (state.slots.length > 0 && !state.slots[state.slots.length - 1]) {
+      state.slots.pop();
+    }
     renderPreview();
   }
 
-  async function rotateItem(id) {
-    const item = state.items.find((x) => x.id === id);
+  async function rotateSlot(slotIdx) {
+    const item = state.slots[slotIdx];
     if (!item) return;
     item.rotation = (item.rotation + 90) % 360;
-    // Reset crop when rotating so box doesn't misalign
     item.crop = { x: 0, y: 0, w: 1, h: 1 };
     await refreshItemPreview(item);
     renderPreview();
   }
 
-  async function toggleEnhanceItem(id) {
-    const item = state.items.find((x) => x.id === id);
+  async function toggleEnhanceSlot(slotIdx) {
+    const item = state.slots[slotIdx];
     if (!item) return;
     item.enhanced = !item.enhanced;
     await refreshItemPreview(item);
@@ -325,28 +363,36 @@
   }
 
   async function autoCropAll() {
-    const active = getActiveItems();
-    if (!active.length) return;
+    const filled = state.slots.filter(Boolean);
+    if (!filled.length) return;
     btnAutoCropAll.disabled = true;
     statusText.textContent = "Auto-cropping borders on all images...";
-    for (const item of active) {
+    let croppedCount = 0;
+    for (const item of filled) {
       item.crop = { x: 0, y: 0, w: 1, h: 1 };
-      const canvas = await renderItemToCanvas(item, 600);
-      item.crop = Astro.detectAutoCropRect(canvas);
-      await refreshItemPreview(item);
+      const canvas = await renderItemToCanvas(item, 560);
+      const res = Astro.detectAutoCropRect(canvas);
+      if (res.changed) {
+        item.crop = { x: res.x, y: res.y, w: res.w, h: res.h };
+        await refreshItemPreview(item);
+        croppedCount++;
+      }
     }
     btnAutoCropAll.disabled = false;
     renderPreview();
-    Astro.showToast(`Auto-cropped ${active.length} image(s)!`);
+    Astro.showToast(
+      croppedCount > 0
+        ? `Auto-cropped ${croppedCount} image(s)!`
+        : "No outer borders detected — use ✂️ Crop to adjust manually."
+    );
   }
 
   async function toggleEnhanceAll() {
-    const active = getActiveItems();
-    if (!active.length) return;
-    const anyOff = active.some((x) => !x.enhanced);
+    const filled = state.slots.filter(Boolean);
+    if (!filled.length) return;
+    const anyOff = filled.some((x) => !x.enhanced);
     btnEnhanceAll.disabled = true;
-    statusText.textContent = anyOff ? "Applying Scan Enhance..." : "Removing Scan Enhance...";
-    for (const item of active) {
+    for (const item of filled) {
       item.enhanced = anyOff;
       await refreshItemPreview(item);
     }
@@ -356,50 +402,96 @@
   }
 
   function clearAll() {
-    for (const it of state.items) {
-      URL.revokeObjectURL(it.origUrl);
-      if (it.previewUrl && it.previewUrl !== it.origUrl) URL.revokeObjectURL(it.previewUrl);
-    }
-    state.items = [];
+    state.slots = [];
+    state.extraPages = 0;
+    skippedDupesCount = 0;
     fileInput.value = "";
     folderInput.value = "";
+    hideDropMenu();
     renderPreview();
   }
 
+  // ==================== DRAG COPY / MOVE POPOVER ====================
+  function showDropMenu(clientX, clientY, fromIdx, toIdx) {
+    pendingDrop = { fromIdx, toIdx };
+    dropActionMenu.classList.remove("hidden");
+    const mw = 210;
+    const mh = 95;
+    const left = Math.min(window.innerWidth - mw - 12, Math.max(12, clientX - mw / 2));
+    const top = Math.min(window.innerHeight - mh - 12, Math.max(12, clientY - 10));
+    dropActionMenu.style.left = `${left}px`;
+    dropActionMenu.style.top = `${top}px`;
+  }
+
+  function hideDropMenu() {
+    pendingDrop = null;
+    dropActionMenu.classList.add("hidden");
+  }
+
+  btnDropCopy.addEventListener("click", () => {
+    if (!pendingDrop) return;
+    const src = state.slots[pendingDrop.fromIdx];
+    if (src) {
+      state.slots[pendingDrop.toIdx] = cloneItem(src);
+      Astro.showToast(`Copied ${src.name} to slot #${pendingDrop.toIdx + 1}!`);
+    }
+    hideDropMenu();
+    renderPreview();
+  });
+
+  btnDropMove.addEventListener("click", () => {
+    if (!pendingDrop) return;
+    const { fromIdx, toIdx } = pendingDrop;
+    const src = state.slots[fromIdx];
+    const dst = state.slots[toIdx] || null;
+    state.slots[toIdx] = src;
+    state.slots[fromIdx] = dst;
+    hideDropMenu();
+    renderPreview();
+  });
+
+  btnDropCancel.addEventListener("click", hideDropMenu);
+  document.addEventListener("click", (e) => {
+    if (!dropActionMenu.classList.contains("hidden") && !dropActionMenu.contains(e.target)) {
+      hideDropMenu();
+    }
+  });
+
+  // ==================== LIVE PREVIEW ====================
   function renderPreview() {
-    const active = getActiveItems();
-    const skippedDupes = state.items.length - active.length;
+    const filledCount = countFilledSlots();
     const layout = getPageLayoutMm();
     const perPage = layout.cells.length;
-    const totalPages = Math.ceil(active.length / perPage);
+    const neededPages = Math.max(1, Math.ceil(Math.max(1, state.slots.length) / perPage));
+    const totalPages = filledCount === 0 && state.extraPages === 0 ? 0 : neededPages + state.extraPages;
     const fitMode = selFit.value;
     const objectFit = fitMode === "stretch" ? "fill" : fitMode;
     const cutLines = chkCutLines.checked;
 
-    const hasItems = state.items.length > 0;
-    btnClear.disabled = !hasItems;
-    btnExport.disabled = active.length === 0;
-    btnAutoCropAll.disabled = active.length === 0;
-    btnEnhanceAll.disabled = active.length === 0;
+    btnClear.disabled = totalPages === 0;
+    btnExport.disabled = filledCount === 0;
+    btnAutoCropAll.disabled = filledCount === 0;
+    btnEnhanceAll.disabled = filledCount === 0;
+    btnAddPage.disabled = filledCount === 0;
 
-    if (!hasItems) {
+    if (totalPages === 0) {
       statsBar.classList.add("hidden");
       previewTitle.textContent = "Live Page Preview";
-      statusText.textContent = "Hover any image to Crop, Rotate, Scan-Enhance, or Reorder";
+      statusText.textContent = "Drag any photo onto any slot to Copy or Move · Click 🎨 to change Passport BG";
       previewList.innerHTML = `
         <div class="empty-state">
           <div class="empty-icon">🪐</div>
           <p>Ready for Cyber Print Jobs</p>
-          <span>Add photos, IDs, or DLs on the left — auto-crop, rotate upside-down scans, and export print-ready PDFs.</span>
+          <span>Upload photos or passports — drag to copy/move into any slot, change backgrounds (Blue/White/Green), or add extra pages.</span>
         </div>`;
       return;
     }
 
     statsBar.classList.remove("hidden");
-    statUnique.textContent = `${active.length} image${active.length === 1 ? "" : "s"}`;
+    statUnique.textContent = `${filledCount} photo${filledCount === 1 ? "" : "s"}`;
     statPages.textContent = `${totalPages} page${totalPages === 1 ? "" : "s"}`;
-    if (skippedDupes > 0) {
-      statDupes.textContent = `${skippedDupes} duplicate${skippedDupes === 1 ? "" : "s"} skipped`;
+    if (skippedDupesCount > 0) {
+      statDupes.textContent = `${skippedDupesCount} duplicate${skippedDupesCount === 1 ? "" : "s"} skipped`;
       statDupes.classList.remove("hidden");
     } else {
       statDupes.classList.add("hidden");
@@ -411,7 +503,7 @@
         : `${layout.cellW.toFixed(1)}×${layout.cellH.toFixed(1)} mm (${perPage}/page)`;
 
     previewTitle.textContent = `Live Page Preview (${totalPages} page${totalPages === 1 ? "" : "s"})`;
-    statusText.textContent = `${selPaper.value} ${selOrientation.value} · ${sizeLabel}`;
+    statusText.textContent = `${selPaper.value} ${selOrientation.value} · ${sizeLabel} · Drag any photo to another slot to Copy or Move`;
 
     previewList.innerHTML = "";
     const { pageMm, cells } = layout;
@@ -430,51 +522,85 @@
       sheet.style.aspectRatio = `${pageMm.width} / ${pageMm.height}`;
 
       for (let i = 0; i < perPage; i++) {
-        const item = active[p * perPage + i];
-        if (!item) break;
+        const slotIdx = p * perPage + i;
+        const item = state.slots[slotIdx] || null;
         const box = cells[i];
 
         const cell = document.createElement("div");
-        cell.className = `sheet-cell${cutLines ? " cut-lines" : ""}`;
+        cell.className = `sheet-cell${cutLines && item ? " cut-lines" : ""}${!item ? " empty-slot" : ""}`;
         cell.style.left = `${(box.x / pageMm.width) * 100}%`;
         cell.style.top = `${(box.y / pageMm.height) * 100}%`;
         cell.style.width = `${(box.w / pageMm.width) * 100}%`;
         cell.style.height = `${(box.h / pageMm.height) * 100}%`;
 
-        const img = document.createElement("img");
-        img.src = item.previewUrl;
-        img.alt = item.name;
-        img.style.objectFit = objectFit;
-        cell.appendChild(img);
+        // Allow dropping onto ANY slot (empty or occupied!)
+        cell.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          cell.classList.add("slot-drop-hover");
+        });
+        cell.addEventListener("dragleave", () => cell.classList.remove("slot-drop-hover"));
+        cell.addEventListener("drop", (e) => {
+          e.preventDefault();
+          cell.classList.remove("slot-drop-hover");
+          if (state.dragFromSlot !== null && state.dragFromSlot !== slotIdx) {
+            showDropMenu(e.clientX, e.clientY, state.dragFromSlot, slotIdx);
+          }
+          state.dragFromSlot = null;
+        });
 
-        const nameTag = document.createElement("span");
-        nameTag.className = "cell-name";
-        nameTag.textContent = item.name + (item.enhanced ? " ✨" : "");
-        cell.appendChild(nameTag);
-
-        const toolbar = document.createElement("div");
-        toolbar.className = "cell-toolbar";
-
-        const makeBtn = (icon, title, fn, extraClass = "") => {
-          const b = document.createElement("button");
-          b.className = `cell-btn ${extraClass}`;
-          b.title = title;
-          b.textContent = icon;
-          b.addEventListener("click", (e) => {
-            e.stopPropagation();
-            fn();
+        if (item) {
+          cell.draggable = true;
+          cell.addEventListener("dragstart", (e) => {
+            state.dragFromSlot = slotIdx;
+            e.dataTransfer.effectAllowed = "copyMove";
+            cell.classList.add("dragging-slot");
           });
-          return b;
-        };
+          cell.addEventListener("dragend", () => {
+            cell.classList.remove("dragging-slot");
+          });
 
-        toolbar.appendChild(makeBtn("✂️", "Crop / Auto-Crop", () => openCropModal(item.id)));
-        toolbar.appendChild(makeBtn("↻", "Rotate 90°", () => rotateItem(item.id)));
-        toolbar.appendChild(makeBtn("✨", "Toggle Scan Enhance", () => toggleEnhanceItem(item.id)));
-        toolbar.appendChild(makeBtn("◀", "Move Left", () => moveItem(item.id, -1)));
-        toolbar.appendChild(makeBtn("▶", "Move Right", () => moveItem(item.id, 1)));
-        toolbar.appendChild(makeBtn("×", "Remove", () => removeItem(item.id), "del"));
+          const img = document.createElement("img");
+          img.src = item.previewUrl;
+          img.alt = item.name;
+          img.style.objectFit = objectFit;
+          img.draggable = false;
+          cell.appendChild(img);
 
-        cell.appendChild(toolbar);
+          const nameTag = document.createElement("span");
+          nameTag.className = "cell-name";
+          nameTag.textContent = item.name + (item.enhanced ? " ✨" : "");
+          cell.appendChild(nameTag);
+
+          const toolbar = document.createElement("div");
+          toolbar.className = "cell-toolbar";
+
+          const makeBtn = (icon, title, fn, extraClass = "") => {
+            const b = document.createElement("button");
+            b.className = `cell-btn ${extraClass}`;
+            b.title = title;
+            b.textContent = icon;
+            b.addEventListener("click", (e) => {
+              e.stopPropagation();
+              fn();
+            });
+            return b;
+          };
+
+          toolbar.appendChild(makeBtn("+1", "Duplicate +1 copy", () => duplicateSlotItem(slotIdx, 1)));
+          toolbar.appendChild(makeBtn("+4", "Duplicate +4 copies", () => duplicateSlotItem(slotIdx, 4)));
+          toolbar.appendChild(makeBtn("🎨", "Crop & Passport Background", () => openCropModal(slotIdx)));
+          toolbar.appendChild(makeBtn("↻", "Rotate 90°", () => rotateSlot(slotIdx)));
+          toolbar.appendChild(makeBtn("✨", "Scan Enhance", () => toggleEnhanceSlot(slotIdx)));
+          toolbar.appendChild(makeBtn("×", "Remove", () => removeSlot(slotIdx), "del"));
+
+          cell.appendChild(toolbar);
+        } else {
+          const hint = document.createElement("span");
+          hint.className = "empty-slot-hint";
+          hint.textContent = `+`;
+          cell.appendChild(hint);
+        }
+
         sheet.appendChild(cell);
       }
 
@@ -483,55 +609,113 @@
     }
   }
 
-  // ==================== MANUAL & AUTO CROP MODAL ====================
+  // ==================== SMOOTH 60FPS CROP & PASSPORT BG MODAL ====================
   let cropState = {
+    slotIdx: null,
     item: null,
-    baseCanvas: null,
+    baseCanvas: null, // cached preview canvas (with rotation + BG preview, max 640px for 60fps!)
     rect: { x: 0, y: 0, w: 1, h: 1 },
+    bgColor: "original",
+    bgTol: 58,
     dragging: false,
     startX: 0,
     startY: 0,
+    rafId: null,
   };
 
-  async function loadCropModalCanvas(item) {
-    const tempItem = { ...item, crop: { x: 0, y: 0, w: 1, h: 1 } };
-    cropState.baseCanvas = await renderItemToCanvas(tempItem, 900);
+  function buildBgSwatches() {
+    if (!bgSwatchesEl) return;
+    bgSwatchesEl.innerHTML = "";
+    BG_PRESETS.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `swatch-btn${cropState.bgColor === p.key ? " active" : ""}`;
+      btn.innerHTML =
+        p.key === "original"
+          ? `<span>Original</span>`
+          : `<span class="swatch-dot" style="background:${p.color}"></span><span>${p.label}</span>`;
+      btn.addEventListener("click", async () => {
+        cropState.bgColor = p.key;
+        buildBgSwatches();
+        await rebuildCropModalBase();
+      });
+      bgSwatchesEl.appendChild(btn);
+    });
+  }
+
+  async function rebuildCropModalBase() {
+    if (!cropState.item) return;
+    const temp = {
+      ...cropState.item,
+      crop: { x: 0, y: 0, w: 1, h: 1 },
+      bgColor: cropState.bgColor,
+      bgTol: cropState.bgTol,
+    };
+    // Cap at 640px so dragging crop box is instant 60fps with zero lag!
+    cropState.baseCanvas = await renderItemToCanvas(temp, 640);
     cropCanvas.width = cropState.baseCanvas.width;
     cropCanvas.height = cropState.baseCanvas.height;
-    drawCropOverlay();
+    scheduleCropDraw();
+  }
+
+  function scheduleCropDraw() {
+    if (cropState.rafId) return;
+    cropState.rafId = requestAnimationFrame(() => {
+      cropState.rafId = null;
+      drawCropOverlay();
+    });
   }
 
   function drawCropOverlay() {
+    if (!cropState.baseCanvas) return;
     const ctx = cropCanvas.getContext("2d");
     const w = cropCanvas.width;
     const h = cropCanvas.height;
-    ctx.clearRect(0, 0, w, h);
     ctx.drawImage(cropState.baseCanvas, 0, 0);
 
-    // Darken outside crop rect
-    const rx = cropState.rect.x * w;
-    const ry = cropState.rect.y * h;
-    const rw = cropState.rect.w * w;
-    const rh = cropState.rect.h * h;
+    const rx = Math.round(cropState.rect.x * w);
+    const ry = Math.round(cropState.rect.y * h);
+    const rw = Math.round(cropState.rect.w * w);
+    const rh = Math.round(cropState.rect.h * h);
 
-    ctx.fillStyle = "rgba(5, 3, 15, 0.58)";
+    ctx.fillStyle = "rgba(5, 3, 15, 0.56)";
     ctx.fillRect(0, 0, w, ry);
     ctx.fillRect(0, ry + rh, w, h - (ry + rh));
     ctx.fillRect(0, ry, rx, rh);
     ctx.fillRect(rx + rw, ry, w - (rx + rw), rh);
 
     ctx.strokeStyle = "#2ee6ff";
-    ctx.lineWidth = Math.max(2, w / 260);
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(rx, ry, rw, rh);
+
+    // Draw 4 bright corner handles
+    const hs = 8;
+    ctx.fillStyle = "#ff3d9a";
+    for (const [cx, cy] of [
+      [rx, ry],
+      [rx + rw, ry],
+      [rx, ry + rh],
+      [rx + rw, ry + rh],
+    ]) {
+      ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+    }
   }
 
-  async function openCropModal(id) {
-    const item = state.items.find((x) => x.id === id);
+  async function openCropModal(slotIdx) {
+    const item = state.slots[slotIdx];
     if (!item) return;
+    cropState.slotIdx = slotIdx;
     cropState.item = item;
     cropState.rect = { ...item.crop };
+    cropState.bgColor = item.bgColor || "original";
+    cropState.bgTol = item.bgTol || 58;
+    if (rngBgTol) {
+      rngBgTol.value = cropState.bgTol;
+      lblBgTol.textContent = cropState.bgTol;
+    }
+    buildBgSwatches();
     cropModal.classList.remove("hidden");
-    await loadCropModalCanvas(item);
+    await rebuildCropModalBase();
   }
 
   function canvasRelPos(e) {
@@ -547,8 +731,8 @@
     cropState.dragging = true;
     cropState.startX = p.x;
     cropState.startY = p.y;
-    cropState.rect = { x: p.x, y: p.y, w: 0.01, h: 0.01 };
-    drawCropOverlay();
+    cropState.rect = { x: p.x, y: p.y, w: 0.02, h: 0.02 };
+    scheduleCropDraw();
   });
 
   cropCanvas.addEventListener("pointermove", (e) => {
@@ -559,29 +743,47 @@
     const w = Math.max(0.05, Math.abs(p.x - cropState.startX));
     const h = Math.max(0.05, Math.abs(p.y - cropState.startY));
     cropState.rect = { x, y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) };
-    drawCropOverlay();
+    scheduleCropDraw();
   });
 
   cropCanvas.addEventListener("pointerup", () => {
     cropState.dragging = false;
   });
 
+  if (rngBgTol) {
+    let tolTimer = null;
+    rngBgTol.addEventListener("input", () => {
+      cropState.bgTol = parseInt(rngBgTol.value, 10) || 58;
+      lblBgTol.textContent = cropState.bgTol;
+      clearTimeout(tolTimer);
+      tolTimer = setTimeout(() => {
+        if (cropState.bgColor !== "original") rebuildCropModalBase();
+      }, 90);
+    });
+  }
+
   btnCropAuto.addEventListener("click", () => {
     if (!cropState.baseCanvas) return;
-    cropState.rect = Astro.detectAutoCropRect(cropState.baseCanvas);
-    drawCropOverlay();
+    const res = Astro.detectAutoCropRect(cropState.baseCanvas);
+    cropState.rect = { x: res.x, y: res.y, w: res.w, h: res.h };
+    scheduleCropDraw();
+    Astro.showToast(
+      res.changed ? "Auto-cropped outer edges!" : "No border found — drag a box on the image to crop manually."
+    );
   });
 
   btnCropRotate.addEventListener("click", async () => {
     if (!cropState.item) return;
     cropState.item.rotation = (cropState.item.rotation + 90) % 360;
     cropState.rect = { x: 0, y: 0, w: 1, h: 1 };
-    await loadCropModalCanvas(cropState.item);
+    await rebuildCropModalBase();
   });
 
-  btnCropReset.addEventListener("click", () => {
+  btnCropReset.addEventListener("click", async () => {
     cropState.rect = { x: 0, y: 0, w: 1, h: 1 };
-    drawCropOverlay();
+    cropState.bgColor = "original";
+    buildBgSwatches();
+    await rebuildCropModalBase();
   });
 
   btnCropClose.addEventListener("click", () => {
@@ -591,10 +793,12 @@
   btnCropApply.addEventListener("click", async () => {
     if (!cropState.item) return;
     cropState.item.crop = { ...cropState.rect };
+    cropState.item.bgColor = cropState.bgColor;
+    cropState.item.bgTol = cropState.bgTol;
     await refreshItemPreview(cropState.item);
     cropModal.classList.add("hidden");
     renderPreview();
-    Astro.showToast("Crop applied!");
+    Astro.showToast("Saved crop & background!");
   });
 
   // ==================== PDF EXPORT ====================
@@ -609,16 +813,15 @@
         return pdfDoc.embedPng(bytes);
       }
     }
-    const canvas = await renderItemToCanvas(item, 2400);
+    const canvas = await renderItemToCanvas(item, 2200);
     const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.92));
     return pdfDoc.embedJpg(new Uint8Array(await blob.arrayBuffer()));
   }
 
   async function exportPdf() {
-    const active = getActiveItems();
-    if (!active.length) return;
+    if (countFilledSlots() === 0) return;
     if (typeof PDFLib === "undefined") {
-      Astro.showToast("PDF library not loaded yet. Check your internet connection.");
+      Astro.showToast("PDF library not loaded yet.");
       return;
     }
 
@@ -633,17 +836,30 @@
       const pageW = pageMm.width * MM_TO_PT;
       const pageH = pageMm.height * MM_TO_PT;
       const perPage = cells.length;
-      const totalPages = Math.ceil(active.length / perPage);
+      const totalPages = Math.max(1, Math.ceil(state.slots.length / perPage)) + state.extraPages;
       const fitMode = selFit.value;
       const cutLines = chkCutLines.checked;
 
+      // Cache embedded images by item id so 4 or 8 copies of the same passport photo embed ONCE!
+      const embedCache = new Map();
+
       for (let p = 0; p < totalPages; p++) {
-        statusText.textContent = `Building PDF: page ${p + 1} of ${totalPages}...`;
+        // Check if page has at least 1 photo
+        let pageHasPhoto = false;
+        for (let i = 0; i < perPage; i++) {
+          if (state.slots[p * perPage + i]) {
+            pageHasPhoto = true;
+            break;
+          }
+        }
+        if (!pageHasPhoto) continue;
+
+        statusText.textContent = `Building PDF: page ${p + 1}...`;
         const page = pdfDoc.addPage([pageW, pageH]);
 
         for (let idx = 0; idx < perPage; idx++) {
-          const item = active[p * perPage + idx];
-          if (!item) break;
+          const item = state.slots[p * perPage + idx];
+          if (!item) continue;
           const box = cells[idx];
 
           const cellX = box.x * MM_TO_PT;
@@ -651,7 +867,13 @@
           const cellH = box.h * MM_TO_PT;
           const cellY = pageH - (box.y + box.h) * MM_TO_PT;
 
-          const img = await itemToEmbeddableImage(pdfDoc, item);
+          const cacheKey = `${item.hash}|${item.rotation}|${item.enhanced}|${item.bgColor}|${item.bgTol}|${item.crop.x.toFixed(3)},${item.crop.y.toFixed(3)},${item.crop.w.toFixed(3)},${item.crop.h.toFixed(3)}`;
+          let img = embedCache.get(cacheKey);
+          if (!img) {
+            img = await itemToEmbeddableImage(pdfDoc, item);
+            embedCache.set(cacheKey, img);
+          }
+
           const imgRatio = img.width / img.height;
           const cellRatio = cellW / cellH;
 
@@ -718,7 +940,7 @@
       let fname = (inpFilename.value || "astroworld_print.pdf").trim();
       if (!fname.toLowerCase().endsWith(".pdf")) fname += ".pdf";
       Astro.downloadBlob(new Blob([pdfBytes], { type: "application/pdf" }), fname);
-      Astro.showToast(`Downloaded ${fname} (${totalPages} pages)!`);
+      Astro.showToast(`Downloaded ${fname}!`);
     } catch (err) {
       console.error(err);
       Astro.showToast(`PDF error: ${err.message}`);
@@ -765,7 +987,13 @@
     renderPreview();
   });
 
-  [chkDedup, inpCols, inpRows, inpExactW, inpExactH, selPaper, selOrientation, selFit, inpMargin, inpGap, chkCutLines].forEach(
+  btnAddPage.addEventListener("click", () => {
+    state.extraPages++;
+    renderPreview();
+    Astro.showToast("Added a new blank page! Drag photos onto it to copy or move.");
+  });
+
+  [inpCols, inpRows, inpExactW, inpExactH, selPaper, selOrientation, selFit, inpMargin, inpGap, chkCutLines].forEach(
     (el) => {
       el.addEventListener("input", renderPreview);
       el.addEventListener("change", renderPreview);
