@@ -152,6 +152,26 @@
 
   function getPalette() {
     const prov = PROVIDERS[selProvider.value] || PROVIDERS.mpesa;
+    if (selTheme.value === "bw_print") {
+      return {
+        prov,
+        bg: "#ffffff",
+        header: "#000000",
+        accent: "#555555",
+        headerText: "#ffffff",
+        badgeBg: "#ffffff",
+        badgeText: "#000000",
+        titleColor: "#000000",
+        nameCardBg: "#f3f4f6",
+        boxBg: "#ffffff",
+        boxBorder: "#000000",
+        boxText: "#000000",
+        labelText: "#000000",
+        subText: "#333333",
+        footerBg: "#000000",
+        footerText: "#ffffff",
+      };
+    }
     const isDark = selTheme.value === "dark_brand";
     return {
       prov,

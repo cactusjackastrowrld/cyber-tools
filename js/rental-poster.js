@@ -74,6 +74,36 @@
       ctaText: "#d1fae5",
       ctaPhone: "#ffffff",
     },
+    clean_white: {
+      bg: "#ffffff",
+      card: "#ffffff",
+      headerBg: "#ffffff",
+      headerText: "#111111",
+      accent: "#111111",
+      accentText: "#ffffff",
+      pillBg: "#f3f4f6",
+      pillText: "#111111",
+      bodyText: "#111111",
+      border: "#111111",
+      ctaBg: "#f3f4f6",
+      ctaText: "#111111",
+      ctaPhone: "#000000",
+    },
+    bw_bold: {
+      bg: "#ffffff",
+      card: "#ffffff",
+      headerBg: "#000000",
+      headerText: "#ffffff",
+      accent: "#ffffff",
+      accentText: "#000000",
+      pillBg: "#000000",
+      pillText: "#ffffff",
+      bodyText: "#000000",
+      border: "#000000",
+      ctaBg: "#000000",
+      ctaText: "#e5e7eb",
+      ctaPhone: "#ffffff",
+    },
   };
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -237,6 +267,11 @@
       roundRect(ctx, x, y, pillW, pillH, 28);
       ctx.fillStyle = theme.pillBg;
       ctx.fill();
+      if (selTheme.value === "clean_white") {
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = theme.border;
+        ctx.stroke();
+      }
 
       let rFont = Math.min(128, Math.round(pillH * 0.44));
       ctx.font = `900 ${rFont}px "Bungee", "Outfit", Arial, sans-serif`;
@@ -319,6 +354,10 @@
     ctx.fillStyle = theme.ctaBg;
     ctx.fillRect(pad, ctaTop, innerW, ctaH);
     ctx.restore();
+    if (selTheme.value === "clean_white") {
+      ctx.fillStyle = theme.border;
+      ctx.fillRect(pad, ctaTop, innerW, 10);
+    }
 
     ctx.fillStyle = theme.ctaText;
     ctx.font = `900 46px "Outfit", Arial, sans-serif`;
