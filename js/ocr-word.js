@@ -11,6 +11,7 @@
   const selWordSize = document.getElementById("selWordSize");
   const selWordSpacing = document.getElementById("selWordSpacing");
   const inpWordFilename = document.getElementById("inpWordFilename");
+  const btnWordPrint = document.getElementById("btnWordPrint");
   const btnDownloadWord = document.getElementById("btnDownloadWord");
   const ocrStatus = document.getElementById("ocrStatus");
   const ocrPreviewEmpty = document.getElementById("ocrPreviewEmpty");
@@ -127,7 +128,9 @@
       }
 
       ocrTextarea.value = results.join("\n\n");
-      btnDownloadWord.disabled = !ocrTextarea.value.trim();
+      const hasTxt = !!ocrTextarea.value.trim();
+      btnDownloadWord.disabled = !hasTxt;
+      if (btnWordPrint) btnWordPrint.disabled = !hasTxt;
       ocrProgressBar.style.width = "100%";
       ocrProgressText.textContent = "Done! Review text on the right, then download Word (.docx).";
       ocrStatus.textContent = "Text extracted — ready to edit and export as Times New Roman .docx";
@@ -251,9 +254,40 @@
     Astro.showToast(enhanced ? "Text enhancement ON" : "Text enhancement OFF");
   });
 
+  function printExtractedText() {
+    const text = ocrTextarea.value;
+    if (!text.trim()) return;
+    const fontName = selWordFont.value || "Times New Roman";
+    const fontSizePt = parseInt(selWordSize.value, 10) || 12;
+    const spacingMap = { "240": 1.0, "276": 1.15, "360": 1.5, "480": 2.0 };
+    const lh = spacingMap[selWordSpacing.value] || 1.15;
+
+    const win = window.open("", "_blank");
+    if (!win) {
+      Astro.showToast("Please allow pop-ups to print directly, or download the Word (.docx) file.");
+      return;
+    }
+    const htmlBody = text
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .map((ln) => `<p>${escapeXml(ln) || "&nbsp;"}</p>`)
+      .join("");
+    win.document.write(`<!DOCTYPE html><html><head><title>Print Document</title>
+      <style>
+        @page { size: A4 portrait; margin: 1in; }
+        body { font-family: "${fontName}", Times, serif; font-size: ${fontSizePt}pt; line-height: ${lh}; color: #000; margin: 0; }
+        p { margin: 0 0 6pt 0; }
+      </style></head><body>${htmlBody}
+      <script>window.onload=()=>{window.print();}<\/script></body></html>`);
+    win.document.close();
+  }
+
   btnRunOcr.addEventListener("click", runOcr);
   ocrTextarea.addEventListener("input", () => {
-    btnDownloadWord.disabled = !ocrTextarea.value.trim();
+    const hasTxt = !!ocrTextarea.value.trim();
+    btnDownloadWord.disabled = !hasTxt;
+    if (btnWordPrint) btnWordPrint.disabled = !hasTxt;
   });
   btnDownloadWord.addEventListener("click", downloadDocx);
+  if (btnWordPrint) btnWordPrint.addEventListener("click", printExtractedText);
 })();

@@ -5,6 +5,7 @@
   const pdfPageCount = document.getElementById("pdfPageCount");
   const inpPdfOutName = document.getElementById("inpPdfOutName");
   const btnPdfClear = document.getElementById("btnPdfClear");
+  const btnPdfPrint = document.getElementById("btnPdfPrint");
   const btnPdfMerge = document.getElementById("btnPdfMerge");
   const pdfStatus = document.getElementById("pdfStatus");
   const pdfGrid = document.getElementById("pdfGrid");
@@ -74,6 +75,7 @@
   function renderGrid() {
     btnPdfClear.disabled = pages.length === 0;
     btnPdfMerge.disabled = pages.length === 0;
+    if (btnPdfPrint) btnPdfPrint.disabled = pages.length === 0;
 
     if (!pages.length) {
       pdfStats.classList.add("hidden");
@@ -177,6 +179,7 @@
     if (!pages.length) return;
     btnPdfMerge.disabled = true;
     btnPdfMerge.textContent = "Merging...";
+    Astro.showLoading("Merging ordered PDF…");
 
     try {
       const { PDFDocument, degrees } = PDFLib;
@@ -234,8 +237,71 @@
       console.error(err);
       Astro.showToast(`Merge error: ${err.message}`);
     } finally {
+      Astro.hideLoading();
       btnPdfMerge.disabled = false;
-      btnPdfMerge.textContent = "Download PDF";
+      btnPdfMerge.textContent = "📄 Download PDF";
+    }
+  }
+
+  async function printOrderedPages() {
+    if (!pages.length) return;
+    Astro.showLoading("Preparing PDF pages to print…");
+    try {
+      const rendered = [];
+      const docCache = new Map();
+      for (const pg of pages) {
+        if (pg.kind === "pdf" && window.pdfjsLib) {
+          let doc = docCache.get(pg.pdfBytes);
+          if (!doc) {
+            doc = await pdfjsLib.getDocument({ data: pg.pdfBytes.slice() }).promise;
+            docCache.set(pg.pdfBytes, doc);
+          }
+          const page = await doc.getPage(pg.pageIndex + 1);
+          const vp = page.getViewport({ scale: 1.7, rotation: pg.rotation || 0 });
+          const c = document.createElement("canvas");
+          c.width = Math.round(vp.width);
+          c.height = Math.round(vp.height);
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+          rendered.push({ isLand: c.width > c.height, url: c.toDataURL("image/png") });
+        } else {
+          const bitmap = await createImageBitmap(pg.imgFile);
+          const rot = ((pg.rotation % 360) + 360) % 360;
+          const swap = rot === 90 || rot === 270;
+          const c = document.createElement("canvas");
+          c.width = swap ? bitmap.height : bitmap.width;
+          c.height = swap ? bitmap.width : bitmap.height;
+          const ctx = c.getContext("2d");
+          ctx.translate(c.width / 2, c.height / 2);
+          ctx.rotate((rot * Math.PI) / 180);
+          ctx.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+          bitmap.close();
+          rendered.push({ isLand: c.width > c.height, url: c.toDataURL("image/jpeg", 0.92) });
+        }
+      }
+
+      const win = window.open("", "_blank");
+      if (!win) {
+        Astro.showToast("Please allow pop-ups to print directly, or use Download PDF.");
+        return;
+      }
+      const imgsHtml = rendered
+        .map((r) => `<div class="pg"><img src="${r.url}" /></div>`)
+        .join("");
+      win.document.write(`<!DOCTYPE html><html><head><title>Print Ordered PDF</title>
+        <style>
+          @page { size: A4; margin: 4mm; }
+          body { margin: 0; }
+          .pg { width: 100%; height: 100vh; page-break-after: always; display: flex; align-items: center; justify-content: center; }
+          .pg:last-child { page-break-after: auto; }
+          img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        </style></head><body>${imgsHtml}
+        <script>window.onload=()=>{window.print();}<\/script></body></html>`);
+      win.document.close();
+    } catch (err) {
+      console.error(err);
+      Astro.showToast(`Print error: ${err.message}`);
+    } finally {
+      Astro.hideLoading();
     }
   }
 
@@ -257,4 +323,5 @@
     renderGrid();
   });
   btnPdfMerge.addEventListener("click", mergeAndDownload);
+  if (btnPdfPrint) btnPdfPrint.addEventListener("click", printOrderedPages);
 })();

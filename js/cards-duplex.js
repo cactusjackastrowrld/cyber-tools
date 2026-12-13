@@ -23,6 +23,7 @@
   const frontThumb = document.getElementById("cardFrontThumb");
   const backThumb = document.getElementById("cardBackThumb");
 
+  const btnCardResetDefaults = document.getElementById("btnCardResetDefaults");
   const selPreset = document.getElementById("cardPreset");
   const selDuplexMode = document.getElementById("cardDuplexMode");
   const selCount = document.getElementById("cardCount");
@@ -524,6 +525,7 @@
 
     btnExportPdf.disabled = true;
     btnExportPdf.textContent = "Building PDF...";
+    Astro.showLoading("Building cards PDF…");
 
     try {
       const { PDFDocument, rgb } = PDFLib;
@@ -631,6 +633,7 @@
       console.error(err);
       Astro.showToast(`PDF error: ${err.message}`);
     } finally {
+      Astro.hideLoading();
       btnExportPdf.disabled = false;
       updateThumbs();
     }
@@ -700,13 +703,10 @@
   }
   syncMirrorState();
 
-  // The whole Precision Cut & Duplex menu is ALWAYS visible — the position block is just
-  // greyed-out (disabled) until you tick "Custom Position", so nothing jumps around.
+  // Collapsible Custom Position & Fine-Tune box (clean & neat when unticked!)
   function syncCardPosState() {
     const on = !!(chkCustomPos && chkCustomPos.checked);
-    [selAlign, inpPosX, inpPosY, inpShiftX, inpShiftY].forEach((el) => {
-      if (el) el.disabled = !on;
-    });
+    if (cardPosControls) cardPosControls.classList.toggle("hidden", !on);
     if (!on) {
       if (selAlign) selAlign.value = "center_center";
       if (inpPosX) inpPosX.value = "0";
@@ -716,10 +716,28 @@
       if (lblPosX) lblPosX.textContent = "0 mm";
       if (lblPosY) lblPosY.textContent = "0 mm";
     }
-    if (cardPosControls) cardPosControls.classList.toggle("is-off", !on);
   }
+
+  function resetCardDefaults() {
+    selPreset.value = "biz_10";
+    if (selDuplexMode) selDuplexMode.value = "fold_1pg";
+    inpGap.value = "6";
+    if (chkCustomPos) chkCustomPos.checked = false;
+    chkCropMarks.checked = true;
+    chkCutLines.checked = false;
+    chkMirrorBack.checked = true;
+    cancelledSlots.clear();
+    populateCountOptions();
+    selCount.value = "1";
+    syncCardPosState();
+    syncMirrorState();
+    updateThumbs();
+    drawPreviews();
+    Astro.showToast("Returned Card settings to defaults!");
+  }
+
   function syncMirrorState() {
-    // Mirror only matters for 2-page flip printing; grey it out (never hide it) in fold mode
+    // Mirror only matters for 2-page flip printing; grey it out in fold mode
     if (chkMirrorBack) {
       chkMirrorBack.disabled = isFoldMode();
       const row = chkMirrorBack.closest(".toggle-row");
@@ -732,6 +750,7 @@
       drawPreviews();
     });
   }
+  if (btnCardResetDefaults) btnCardResetDefaults.addEventListener("click", resetCardDefaults);
   syncCardPosState();
 
   selCount.addEventListener("change", () => {

@@ -49,11 +49,14 @@
   const statDupes = document.getElementById("statDupes");
 
   const selSizeMode = document.getElementById("selSizeMode");
-      const selPerPage = document.getElementById("selPerPage");
+  const chkGridCustomSize = document.getElementById("chkGridCustomSize");
+  const gridCustomSizeBox = document.getElementById("gridCustomSizeBox");
+  const btnGridResetDefaults = document.getElementById("btnGridResetDefaults");
+  const selPerPage = document.getElementById("selPerPage");
   const chkGridCustomPos = document.getElementById("chkGridCustomPos");
   const gridPosBox = document.getElementById("gridPosBox");
   const selGridAlign = document.getElementById("selGridAlign");
-    const inpCols = document.getElementById("inpCols");
+  const inpCols = document.getElementById("inpCols");
   const inpRows = document.getElementById("inpRows");
   const rngScale = document.getElementById("rngScale");
   const lblScale = document.getElementById("lblScale");
@@ -67,6 +70,7 @@
   const chkCutLines = document.getElementById("chkCutLines");
   const inpFilename = document.getElementById("inpFilename");
   const btnClear = document.getElementById("btnClear");
+  const btnGridPrint = document.getElementById("btnGridPrint");
   const btnExport = document.getElementById("btnExport");
   const previewList = document.getElementById("previewList");
   const previewTitle = document.getElementById("previewTitle");
@@ -236,23 +240,36 @@
     return map[val] || null;
   }
 
+  function getDefaultGridForMode(mode, orient) {
+    if (mode === "grid_1") return [1, 1];
+    if (mode === "grid_2") return orient === "landscape" ? [2, 1] : [1, 2];
+    if (mode === "grid_4") return [2, 2];
+    if (mode === "grid_6") return orient === "landscape" ? [3, 2] : [2, 3];
+    if (mode === "grid_9") return [3, 3];
+    return [2, 2];
+  }
+
   function getPageLayoutMm(orientOverride) {
     const orient = orientOverride || selOrientation.value;
     const pageMm = getPageMm(orient);
     const margin = Math.max(0, parseFloat(inpMargin.value) || 0);
     const gap = Math.max(0, parseFloat(inpGap.value) || 0);
     const mode = selSizeMode.value;
-    const align = selGridAlign ? selGridAlign.value : "center_center";
+    const customSizeOn = !!(chkGridCustomSize && chkGridCustomSize.checked);
+    const customPosOn = !!(chkGridCustomPos && chkGridCustomPos.checked);
+    const align = customPosOn && selGridAlign ? selGridAlign.value : "center_center";
     const availW = Math.max(10, pageMm.width - 2 * margin);
     const availH = Math.max(10, pageMm.height - 2 * margin);
 
     let cols, rows, cellW, cellH, totalW, totalH;
+    const chosenGrid = customSizeOn ? getChosenGrid(orient) : null;
+    const isGridMode = mode.startsWith("grid");
 
-    const chosenGrid = getChosenGrid(orient);
-
-    if (mode === "grid") {
-      [cols, rows] = chosenGrid || [2, 2];
-      const scale = Math.max(0.3, Math.min(1, (parseInt(rngScale.value, 10) || 100) / 100));
+    if (isGridMode) {
+      [cols, rows] = chosenGrid || getDefaultGridForMode(mode, orient);
+      const scale = customSizeOn
+        ? Math.max(0.3, Math.min(1, (parseInt(rngScale.value, 10) || 100) / 100))
+        : 1;
       const baseCellW = (availW - (cols - 1) * gap) / cols;
       const baseCellH = (availH - (rows - 1) * gap) / rows;
       cellW = baseCellW * scale;
@@ -266,12 +283,11 @@
               w: Math.max(15, parseFloat(inpExactW.value) || 85.6),
               h: Math.max(15, parseFloat(inpExactH.value) || 54),
             }
-          : EXACT_PRESETS_MM[mode];
+          : EXACT_PRESETS_MM[mode] || EXACT_PRESETS_MM.passport_ke;
       cellW = Math.min(dims.w, availW);
       cellH = Math.min(dims.h, availH);
       cols = Math.max(1, Math.floor((availW + gap) / (cellW + gap)));
       rows = Math.max(1, Math.floor((availH + gap) / (cellH + gap)));
-      // Row / Column Format applies to exact-size presets too (caps how many fit)
       if (chosenGrid) {
         cols = Math.min(cols, chosenGrid[0]);
         rows = Math.min(rows, chosenGrid[1]);
@@ -628,6 +644,7 @@
 
     btnClear.disabled = totalPages === 0;
     btnExport.disabled = filledCount === 0;
+    if (btnGridPrint) btnGridPrint.disabled = filledCount === 0;
     btnAutoCropAll.disabled = filledCount === 0;
     btnEnhanceAll.disabled = filledCount === 0;
     if (btnRevertEnhance) btnRevertEnhance.disabled = !state.slots.some((x) => x && !isUnmodified(x));
@@ -657,10 +674,9 @@
       statDupes.classList.add("hidden");
     }
 
-    const sizeLabel =
-      selSizeMode.value === "grid"
-        ? `${layout.cols}×${layout.rows} grid (${Math.round(layout.cellW)}×${Math.round(layout.cellH)} mm)`
-        : `${layout.cellW.toFixed(1)}×${layout.cellH.toFixed(1)} mm (${perPage}/page)`;
+    const sizeLabel = selSizeMode.value.startsWith("grid")
+      ? `${layout.cols}×${layout.rows} grid (${Math.round(layout.cellW)}×${Math.round(layout.cellH)} mm)`
+      : `${layout.cellW.toFixed(1)}×${layout.cellH.toFixed(1)} mm (${perPage}/page)`;
 
     previewTitle.textContent = `Live Page Preview (${totalPages} page${totalPages === 1 ? "" : "s"})`;
     statusText.textContent = `${selPaper.value} ${selOrientation.value} · ${sizeLabel} · Drag any photo to another slot to Copy or Move`;
@@ -1030,12 +1046,15 @@
       const cw = cropState.rect.w * cropState.baseCanvas.width;
       const ch = cropState.rect.h * cropState.baseCanvas.height;
       const targetOrient = cw >= ch ? "landscape" : "portrait";
-      selSizeMode.value = "grid";
-      selPerPage.value = "1";
+      selSizeMode.value = "grid_1";
+      if (chkGridCustomSize) chkGridCustomSize.checked = false;
+      syncGridSizeBox();
+      selPerPage.value = "auto";
       rngScale.value = "100";
       lblScale.textContent = "100%";
       selPaper.value = "A4";
-      state.pageOrients[cropState.slotIdx] = targetOrient;
+      const pageIdx = Math.floor((cropState.slotIdx || 0) / Math.max(1, getPageLayoutMm().cells.length));
+      state.pageOrients[pageIdx] = targetOrient;
       if (countFilledSlots() <= 1) selOrientation.value = targetOrient;
       selFit.value = "stretch";
       inpMargin.value = "2";
@@ -1089,6 +1108,7 @@
 
     btnExport.disabled = true;
     btnExport.textContent = "Building PDF...";
+    Astro.showLoading("Building print-ready PDF…");
 
     try {
       const { PDFDocument, rgb, pushGraphicsState, popGraphicsState, moveTo, lineTo, closePath, clip, endPath } = PDFLib;
@@ -1210,9 +1230,126 @@
       console.error(err);
       Astro.showToast(`PDF error: ${err.message}`);
     } finally {
+      Astro.hideLoading();
       btnExport.disabled = false;
-      btnExport.textContent = "Download PDF";
+      btnExport.textContent = "📄 Download PDF";
       renderPreview();
+    }
+  }
+
+  async function printGridPages() {
+    if (countFilledSlots() === 0) return;
+    const layout = getPageLayoutMm();
+    const perPage = layout.cells.length;
+    const totalPages = Math.max(1, Math.ceil(state.slots.length / perPage)) + state.extraPages;
+    const fitMode = selFit.value;
+    const cutLines = chkCutLines.checked;
+
+    Astro.showLoading("Preparing pages to print…");
+    try {
+      const pxPerMm = 5;
+      const renderedPages = [];
+      const canvasCache = new Map();
+
+      for (let p = 0; p < totalPages; p++) {
+        let hasAny = false;
+        for (let i = 0; i < perPage; i++) {
+          if (state.slots[p * perPage + i]) {
+            hasAny = true;
+            break;
+          }
+        }
+        if (!hasAny) continue;
+
+        const pLayout = getPageLayoutMm(getPageOrient(p));
+        const { pageMm, cells } = pLayout;
+        const c = document.createElement("canvas");
+        c.width = Math.round(pageMm.width * pxPerMm);
+        c.height = Math.round(pageMm.height * pxPerMm);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        for (let idx = 0; idx < perPage; idx++) {
+          const item = state.slots[p * perPage + idx];
+          if (!item) continue;
+          const box = cells[idx] || layout.cells[idx];
+          const x = box.x * pxPerMm;
+          const y = box.y * pxPerMm;
+          const w = box.w * pxPerMm;
+          const h = box.h * pxPerMm;
+
+          const key = `${item.hash}|${item.rotation}|${item.enhanced}|${item.bgColor}|${item.bgTol}|${item.crop.x.toFixed(3)},${item.crop.y.toFixed(3)},${item.crop.w.toFixed(3)},${item.crop.h.toFixed(3)}`;
+          let srcCanvas = canvasCache.get(key);
+          if (!srcCanvas) {
+            srcCanvas = await renderItemToCanvas(item, 1800);
+            canvasCache.set(key, srcCanvas);
+          }
+
+          const imgRatio = srcCanvas.width / srcCanvas.height;
+          const cellRatio = w / h;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, y, w, h);
+          ctx.clip();
+
+          if (fitMode === "stretch") {
+            ctx.drawImage(srcCanvas, x, y, w, h);
+          } else if (fitMode === "contain") {
+            const dw = imgRatio > cellRatio ? w : h * imgRatio;
+            const dh = imgRatio > cellRatio ? w / imgRatio : h;
+            ctx.drawImage(srcCanvas, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+          } else {
+            const dh = imgRatio > cellRatio ? h : w / imgRatio;
+            const dw = imgRatio > cellRatio ? h * imgRatio : w;
+            ctx.drawImage(srcCanvas, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+          }
+          ctx.restore();
+
+          if (cutLines) {
+            ctx.save();
+            ctx.setLineDash([6, 4]);
+            ctx.strokeStyle = "#64748b";
+            ctx.lineWidth = 1.3;
+            ctx.strokeRect(x, y, w, h);
+            ctx.restore();
+          }
+        }
+
+        renderedPages.push({
+          orient: pLayout.orient,
+          wMm: pageMm.width,
+          hMm: pageMm.height,
+          url: c.toDataURL("image/png"),
+        });
+      }
+
+      const win = window.open("", "_blank");
+      if (!win) {
+        Astro.showToast("Please allow pop-ups to print directly, or use Download PDF.");
+        return;
+      }
+
+      const pageRules = renderedPages
+        .map((pg, i) => `@page p${i} { size: ${pg.wMm}mm ${pg.hMm}mm; margin: 0; } .pg${i} { page: p${i}; width: ${pg.wMm}mm; height: ${pg.hMm}mm; }`)
+        .join("\n");
+      const imgsHtml = renderedPages
+        .map((pg, i) => `<div class="pg pg${i}"><img src="${pg.url}" /></div>`)
+        .join("");
+
+      win.document.write(`<!DOCTYPE html><html><head><title>Print Photos</title>
+        <style>
+          html, body { margin: 0; padding: 0; }
+          ${pageRules}
+          .pg { page-break-after: always; overflow: hidden; }
+          .pg:last-child { page-break-after: auto; }
+          img { width: 100%; height: 100%; display: block; }
+        </style></head><body>${imgsHtml}
+        <script>window.onload=()=>{window.print();}<\/script></body></html>`);
+      win.document.close();
+    } finally {
+      Astro.hideLoading();
     }
   }
 
@@ -1231,26 +1368,75 @@
     if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
   });
 
-  // The whole Size & Layout menu is ALWAYS visible — nothing hides or swaps when the preset changes.
+  // Collapsible Size/Row-Col & Position tick-boxes (clean & neat when unticked!)
+  function syncGridSizeBox() {
+    const on = !!(chkGridCustomSize && chkGridCustomSize.checked);
+    if (gridCustomSizeBox) gridCustomSizeBox.classList.toggle("hidden", !on);
+    if (!on) {
+      selPerPage.value = "auto";
+      rngScale.value = "100";
+      lblScale.textContent = "100%";
+    }
+  }
+
+  function syncGridPosState() {
+    const on = !!(chkGridCustomPos && chkGridCustomPos.checked);
+    if (gridPosBox) gridPosBox.classList.toggle("hidden", !on);
+    if (!on && selGridAlign) selGridAlign.value = "center_center";
+  }
+
+  function resetLayoutDefaults() {
+    selSizeMode.value = "grid_4";
+    if (chkGridCustomSize) chkGridCustomSize.checked = false;
+    if (chkGridCustomPos) chkGridCustomPos.checked = false;
+    inpExactW.value = "85.6";
+    inpExactH.value = "54";
+    selPerPage.value = "auto";
+    inpCols.value = "2";
+    inpRows.value = "2";
+    rngScale.value = "100";
+    lblScale.textContent = "100%";
+    if (selGridAlign) selGridAlign.value = "center_center";
+    selPaper.value = "A4";
+    selOrientation.value = "landscape";
+    selFit.value = "cover";
+    inpMargin.value = "8";
+    inpGap.value = "4";
+    chkCutLines.checked = false;
+    state.pageOrients = {};
+    syncGridSizeBox();
+    syncGridPosState();
+    renderPreview();
+    Astro.showToast("Returned Size & Layout to defaults!");
+  }
+
   selSizeMode.addEventListener("change", () => {
     const m = selSizeMode.value;
-    if (EXACT_PRESETS_MM[m]) {
+    if (m === "custom_mm") {
+      if (chkGridCustomSize) chkGridCustomSize.checked = true;
+      syncGridSizeBox();
+    } else if (EXACT_PRESETS_MM[m]) {
       inpExactW.value = EXACT_PRESETS_MM[m].w;
       inpExactH.value = EXACT_PRESETS_MM[m].h;
       chkCutLines.checked = true;
       selOrientation.value = "portrait";
+      // Keep Passport / ID in their clean default size unless user explicitly ticked custom
+      if (chkGridCustomSize && !chkGridCustomSize.checked) {
+        syncGridSizeBox();
+      }
+    } else {
+      chkCutLines.checked = false;
+      selOrientation.value = m === "grid_1" ? "portrait" : "landscape";
     }
     renderPreview();
   });
 
-  // Typing a custom size automatically switches the preset to "Custom Exact Size"
   [inpExactW, inpExactH].forEach((el) =>
     el.addEventListener("input", () => {
       selSizeMode.value = "custom_mm";
     })
   );
 
-  // Typing Columns / Rows automatically switches the format to "Custom Columns × Rows"
   [inpCols, inpRows].forEach((el) =>
     el.addEventListener("input", () => {
       selPerPage.value = "custom";
@@ -1259,20 +1445,24 @@
 
   selPerPage.addEventListener("change", renderPreview);
 
-  function syncGridPosState() {
-    const on = !!(chkGridCustomPos && chkGridCustomPos.checked);
-    if (selGridAlign) {
-      selGridAlign.disabled = !on;
-      if (!on) selGridAlign.value = "center_center";
-    }
-    if (gridPosBox) gridPosBox.classList.toggle("is-off", !on);
+  if (chkGridCustomSize) {
+    chkGridCustomSize.addEventListener("change", () => {
+      syncGridSizeBox();
+      renderPreview();
+    });
   }
+
   if (chkGridCustomPos) {
     chkGridCustomPos.addEventListener("change", () => {
       syncGridPosState();
       renderPreview();
     });
   }
+
+  if (btnGridResetDefaults) btnGridResetDefaults.addEventListener("click", resetLayoutDefaults);
+  if (btnGridPrint) btnGridPrint.addEventListener("click", printGridPages);
+
+  syncGridSizeBox();
   syncGridPosState();
 
   rngScale.addEventListener("input", () => {

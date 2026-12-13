@@ -1130,3 +1130,111 @@ html, body {
 .field input:disabled {
   opacity: 0.6;
 }
+
+/* Card Header Row & Extra Small Return-to-Default Button */
+.card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-xs {
+  padding: 5px 9px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+
+/* Neat Collapsible Sub-Menus under Tick Boxes */
+.collapsible-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(10, 6, 24, 0.55);
+  border: 1px solid var(--line);
+}
+
+/* Cosmic Astroworld Loading Logo / Splash & Busy Overlay */
+.astro-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: radial-gradient(circle at center, rgba(26, 15, 61, 0.94), rgba(5, 3, 15, 0.97));
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  transition: opacity 0.32s ease, visibility 0.32s ease;
+}
+
+.astro-loader.fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-orbit {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+}
+
+.loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: var(--pink);
+  border-right-color: var(--cyan);
+  animation: astroSpin 1.1s linear infinite;
+  box-shadow: 0 0 22px rgba(46, 230, 255, 0.3);
+}
+
+.loader-ring.r2 {
+  inset: 10px;
+  border-top-color: var(--yel);
+  border-left-color: var(--grn);
+  border-right-color: transparent;
+  animation: astroSpinRev 0.85s linear infinite;
+}
+
+.loader-planet {
+  font-size: 38px;
+  animation: astroPulse 1.4s ease-in-out infinite;
+}
+
+.loader-brand {
+  font: 400 22px/1 "Bungee", Impact, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+.loader-brand span:nth-child(5n + 1) { color: var(--pink); }
+.loader-brand span:nth-child(5n + 2) { color: var(--yel); }
+.loader-brand span:nth-child(5n + 3) { color: var(--cyan); }
+.loader-brand span:nth-child(5n + 4) { color: var(--grn); }
+.loader-brand span:nth-child(5n + 5) { color: #ffffff; }
+
+.loader-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mut);
+}
+
+@keyframes astroSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes astroSpinRev {
+  to { transform: rotate(-360deg); }
+}
+
+@keyframes astroPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}

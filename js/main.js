@@ -1,6 +1,19 @@
 window.Astro = (() => {
   const toastEl = document.getElementById("toast");
+  const loaderEl = document.getElementById("appLoader");
+  const loaderTextEl = document.getElementById("loaderText");
   let toastTimer = null;
+
+  function showLoading(msg = "Working…") {
+    if (!loaderEl) return;
+    if (loaderTextEl) loaderTextEl.textContent = msg;
+    loaderEl.classList.remove("fade-out");
+  }
+
+  function hideLoading() {
+    if (!loaderEl) return;
+    loaderEl.classList.add("fade-out");
+  }
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -31,7 +44,10 @@ window.Astro = (() => {
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
     }
+    setTimeout(hideLoading, 380);
   });
+  // Failsafe so splash never stays stuck if a CDN script is slow
+  setTimeout(hideLoading, 1800);
 
   // Tab navigation
   document.querySelectorAll(".tabs .chip").forEach((btn) => {
@@ -343,6 +359,8 @@ window.Astro = (() => {
   }
 
   return {
+    showLoading,
+    hideLoading,
     showToast,
     downloadBlob,
     formatBytes,
