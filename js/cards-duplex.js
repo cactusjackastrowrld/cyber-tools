@@ -706,9 +706,11 @@
   // Collapsible Custom Position & Fine-Tune box (clean & neat when unticked!)
   function syncCardPosState() {
     const on = !!(chkCustomPos && chkCustomPos.checked);
-    if (cardPosControls) cardPosControls.classList.toggle("hidden", !on);
     if (!on) {
-      if (selAlign) selAlign.value = "center_center";
+      if (selAlign) {
+        selAlign.value = "center_center";
+        selAlign.selectedIndex = 0;
+      }
       if (inpPosX) inpPosX.value = "0";
       if (inpPosY) inpPosY.value = "0";
       if (inpShiftX) inpShiftX.value = "0";
@@ -716,6 +718,7 @@
       if (lblPosX) lblPosX.textContent = "0 mm";
       if (lblPosY) lblPosY.textContent = "0 mm";
     }
+    if (cardPosControls) cardPosControls.classList.toggle("hidden", !on);
   }
 
   function resetCardDefaults() {
