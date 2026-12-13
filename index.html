@@ -40,7 +40,7 @@
 
       <nav class="tabs" role="tablist">
         <button class="chip on" data-tab="grid" role="tab" aria-selected="true">🖼️ Photo &amp; ID Grid</button>
-        <button class="chip" data-tab="mpesa" role="tab" aria-selected="false">💚 M-Pesa Poster</button>
+        <button class="chip" data-tab="mpesa" role="tab" aria-selected="false">💳 Payment Posters</button>
         <button class="chip" data-tab="rental" role="tab" aria-selected="false">🏠 Vacant Rooms</button>
         <button class="chip" data-tab="forms" role="tab" aria-selected="false">📋 Quick Forms</button>
         <button class="chip" data-tab="pdf" role="tab" aria-selected="false">📄 PDF Organizer</button>
@@ -406,18 +406,37 @@
     </div>
   </section>
 
-  <!-- ==================== TAB 5: M-PESA POSTER MAKER ==================== -->
+  <!-- ==================== TAB 5: PAYMENT POSTER MAKER (M-PESA / AIRTEL / BANKS) ==================== -->
   <section id="tab-mpesa" class="tab-panel">
     <div class="workspace">
       <aside class="sidebar">
         <div class="card c2">
-          <h2>Lipa Na M-Pesa Poster</h2>
+          <h2>Payment Sticker Maker</h2>
+
+          <div class="field">
+            <label for="mpesaProvider">Provider / Kenyan Bank</label>
+            <select id="mpesaProvider">
+              <option value="mpesa" selected>M-PESA (Safaricom)</option>
+              <option value="airtel">Airtel Money</option>
+              <option value="equity">Equity Bank (Paybill 247247)</option>
+              <option value="kcb">KCB Bank (Paybill 522522)</option>
+              <option value="coop">Co-op Bank (Paybill 400200)</option>
+              <option value="ncba">NCBA Bank (Paybill 880100)</option>
+              <option value="absa">Absa Bank (Paybill 303030)</option>
+              <option value="family">Family Bank (Paybill 222111)</option>
+              <option value="im">I&amp;M Bank (Paybill 542542)</option>
+              <option value="dtb">DTB Bank (Paybill 516600)</option>
+              <option value="stanbic">Stanbic Bank (Paybill 600100)</option>
+              <option value="stanchart">Standard Chartered (Paybill 329329)</option>
+            </select>
+          </div>
+
           <div class="field">
             <label for="mpesaType">Poster Type</label>
             <select id="mpesaType">
               <option value="till" selected>Buy Goods (Till Number)</option>
               <option value="paybill">Paybill (Business + Account)</option>
-              <option value="agent">M-Pesa Agent (Agent + Store)</option>
+              <option value="agent">Agent (Agent + Store No.)</option>
               <option value="send">Send Money / Pochi La Biashara</option>
             </select>
           </div>
@@ -446,16 +465,15 @@
             <div class="field">
               <label for="mpesaTheme">Style</label>
               <select id="mpesaTheme">
-                <option value="classic" selected>Classic M-Pesa Green</option>
-                <option value="bold_red">Bold Red &amp; Green</option>
-                <option value="dark_green">Dark Neon Green</option>
+                <option value="brand" selected>Official Brand Colors</option>
+                <option value="dark_brand">Dark Mode Brand</option>
               </select>
             </div>
             <div class="field">
               <label for="mpesaLayout">Print Size</label>
               <select id="mpesaLayout">
-                <option value="a4_portrait" selected>A4 Portrait</option>
-                <option value="a4_landscape">A4 Landscape</option>
+                <option value="a4_portrait" selected>A4 Full Page (Portrait)</option>
+                <option value="a4_landscape">A4 Full Page (Landscape)</option>
                 <option value="a5_2up">2 Stickers on 1 A4 (A5)</option>
               </select>
             </div>
@@ -471,8 +489,8 @@
 
       <section class="preview-pane">
         <div class="preview-header">
-          <h2>M-Pesa Sticker Preview</h2>
-          <span class="status-text">Edits update live — print full A4 or 2 counter stickers per page</span>
+          <h2>Payment Sticker Preview</h2>
+          <span class="status-text">M-Pesa, Airtel Money &amp; Kenyan Banks — fills full A4 edge-to-edge</span>
         </div>
         <div class="poster-preview-wrap">
           <canvas id="mpesaCanvas" class="poster-canvas"></canvas>

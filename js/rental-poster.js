@@ -128,107 +128,103 @@
       .filter((c) => c.checked)
       .map((c) => c.value);
 
-    // Full background
+    // Full background (fills A4 edge-to-edge with minimal 16px print margin)
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, W, H);
 
-    const pad = 42;
-    roundRect(ctx, pad, pad, W - pad * 2, H - pad * 2, 34);
+    const pad = 16;
+    const innerW = W - pad * 2;
+    roundRect(ctx, pad, pad, innerW, H - pad * 2, 24);
     ctx.lineWidth = 14;
     ctx.strokeStyle = theme.border;
     ctx.stroke();
 
-    // Top Header Banner
-    const headerH = 340;
+    // Tall High-Impact Header Banner
+    const headerH = 380;
     ctx.save();
-    roundRect(ctx, pad, pad, W - pad * 2, headerH, 34);
+    roundRect(ctx, pad, pad, innerW, headerH, 24);
     ctx.clip();
     ctx.fillStyle = theme.headerBg;
-    ctx.fillRect(pad, pad, W - pad * 2, headerH);
+    ctx.fillRect(pad, pad, innerW, headerH);
     ctx.fillStyle = theme.accent;
-    ctx.fillRect(pad, pad + headerH - 22, W - pad * 2, 22);
+    ctx.fillRect(pad, pad + headerH - 26, innerW, 26);
     ctx.restore();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // Small decorative "NOW AVAILABLE" ribbon
-    const ribW = 460;
-    const ribH = 54;
-    roundRect(ctx, W / 2 - ribW / 2, pad + 32, ribW, ribH, 27);
+    // Prominent "NOW AVAILABLE" ribbon
+    const ribW = 560;
+    const ribH = 66;
+    roundRect(ctx, W / 2 - ribW / 2, pad + 32, ribW, ribH, 33);
     ctx.fillStyle = theme.accent;
     ctx.fill();
     ctx.fillStyle = theme.accentText;
-    ctx.font = `800 28px "Outfit", Arial, sans-serif`;
+    ctx.font = `900 34px "Outfit", Arial, sans-serif`;
     ctx.fillText("★  NOW AVAILABLE  ★", W / 2, pad + 32 + ribH / 2 + 1);
 
-    // Big Headline
-    let headSize = 86;
+    // Huge Headline
+    let headSize = 98;
     ctx.font = `900 ${headSize}px "Bungee", Impact, Arial, sans-serif`;
-    while (ctx.measureText(headline).width > W - 190 && headSize > 48) {
+    while (ctx.measureText(headline).width > innerW - 90 && headSize > 52) {
       headSize -= 4;
       ctx.font = `900 ${headSize}px "Bungee", Impact, Arial, sans-serif`;
     }
     ctx.fillStyle = theme.headerText;
-    wrapCenterText(ctx, headline, W / 2, pad + 195, W - 180, headSize * 1.08, 2);
+    wrapCenterText(ctx, headline, W / 2, pad + 225, innerW - 90, headSize * 1.08, 2);
 
-    // Middle Content Area (dynamically sized & vertically centered to avoid empty gaps)
-    const middleTop = pad + headerH + 36;
-    const ctaH = 290;
+    // Middle Content Area (fills full space between header and CTA banner)
+    const middleTop = pad + headerH + 28;
+    const ctaH = 320;
     const ctaTop = H - pad - ctaH;
-    const middleAvailH = ctaTop - middleTop - 28;
+    const middleAvailH = ctaTop - middleTop - 24;
 
     const displayRooms = rooms.length ? rooms : ["1 BEDROOM", "2 BEDROOM"];
     const hasPriceOrLoc = Boolean(price || location);
     const hasAmens = amens.length > 0;
-    const areaW = W - 180;
+    const areaW = innerW - 76;
 
     // Decide heights dynamically based on which sections are active
     const pillCols = displayRooms.length === 1 ? 1 : 2;
     const roomRows = Math.ceil(displayRooms.length / pillCols);
     const pillGap = 24;
 
-    let roomsHeaderH = 48;
-    let pillH = 104;
-    let priceBoxH = hasPriceOrLoc ? (price && location ? 160 : 108) : 0;
+    let roomsHeaderH = 62;
+    let pillH = 128;
+    let priceBoxH = hasPriceOrLoc ? (price && location ? 180 : 124) : 0;
     let amensBoxH = 0;
 
     if (!hasPriceOrLoc && !hasAmens) {
-      // Hero mode: only room type(s) selected — make them BIG and vertically centered!
-      pillH = roomRows === 1 ? Math.min(340, middleAvailH - 120) : Math.min(200, Math.floor((middleAvailH - 110 - (roomRows - 1) * 26) / roomRows));
+      // Hero mode: only room type(s) selected — make them MASSIVE to fill A4!
+      pillH = roomRows === 1 ? Math.min(460, middleAvailH - 120) : Math.min(260, Math.floor((middleAvailH - 110 - (roomRows - 1) * 26) / roomRows));
     } else if (!hasAmens) {
       // Rooms + Price/Location only — give rooms generous height
-      const remaining = middleAvailH - priceBoxH - 95;
-      pillH = Math.min(180, Math.max(104, Math.floor((remaining - (roomRows - 1) * 22) / roomRows)));
+      const remaining = middleAvailH - priceBoxH - 100;
+      pillH = Math.min(230, Math.max(120, Math.floor((remaining - (roomRows - 1) * 24) / roomRows)));
     } else {
       // All sections active — reserve clean space for amenities
       const roomsNeed = roomsHeaderH + roomRows * (pillH + 22);
-      const priceNeed = hasPriceOrLoc ? priceBoxH + 28 : 0;
-      amensBoxH = Math.max(180, Math.min(460, middleAvailH - roomsNeed - priceNeed - 20));
+      const priceNeed = hasPriceOrLoc ? priceBoxH + 26 : 0;
+      amensBoxH = Math.max(200, Math.min(500, middleAvailH - roomsNeed - priceNeed - 18));
     }
 
     const roomsBlockH = roomsHeaderH + roomRows * pillH + (roomRows - 1) * 22;
     const totalContentH =
       roomsBlockH +
-      (hasPriceOrLoc ? 28 + priceBoxH : 0) +
-      (hasAmens ? 28 + amensBoxH : 0);
+      (hasPriceOrLoc ? 26 + priceBoxH : 0) +
+      (hasAmens ? 26 + amensBoxH : 0);
 
-    // Vertically center the entire middle stack inside [middleTop, ctaTop - 28]
+    // Vertically center the entire middle stack inside [middleTop, ctaTop - 24]
     let cursorY = middleTop + Math.max(0, (middleAvailH - totalContentH) / 2);
 
     // Section Title
     ctx.fillStyle = theme.bodyText;
-    ctx.font = `800 ${!hasPriceOrLoc && !hasAmens ? 46 : 36}px "Outfit", Arial, sans-serif`;
-    ctx.fillText(displayRooms.length === 1 ? "AVAILABLE UNIT" : "AVAILABLE UNITS", W / 2, cursorY + 20);
+    ctx.font = `900 ${!hasPriceOrLoc && !hasAmens ? 56 : 42}px "Outfit", Arial, sans-serif`;
+    ctx.fillText(displayRooms.length === 1 ? "AVAILABLE UNIT" : "AVAILABLE UNITS", W / 2, cursorY + 24);
     cursorY += roomsHeaderH;
 
     // Room Type Pills (always centered when 1 column or last odd item)
-    const pillW =
-      pillCols === 1
-        ? !hasPriceOrLoc && !hasAmens
-          ? areaW
-          : Math.min(780, areaW)
-        : (areaW - pillGap) / 2;
+    const pillW = pillCols === 1 ? areaW : (areaW - pillGap) / 2;
 
     displayRooms.forEach((rm, idx) => {
       const r = Math.floor(idx / pillCols);
@@ -238,14 +234,14 @@
       const x = isCenteredSingle ? W / 2 - pillW / 2 : (W - areaW) / 2 + c * (pillW + pillGap);
       const y = cursorY + r * (pillH + 22);
 
-      roundRect(ctx, x, y, pillW, pillH, 26);
+      roundRect(ctx, x, y, pillW, pillH, 28);
       ctx.fillStyle = theme.pillBg;
       ctx.fill();
 
-      let rFont = Math.min(108, Math.round(pillH * 0.42));
+      let rFont = Math.min(128, Math.round(pillH * 0.44));
       ctx.font = `900 ${rFont}px "Bungee", "Outfit", Arial, sans-serif`;
       const labelTxt = `🏠 ${rm.toUpperCase()}`;
-      while (ctx.measureText(labelTxt).width > pillW - 56 && rFont > 26) {
+      while (ctx.measureText(labelTxt).width > pillW - 56 && rFont > 28) {
         rFont -= 3;
         ctx.font = `900 ${rFont}px "Bungee", "Outfit", Arial, sans-serif`;
       }
@@ -257,27 +253,27 @@
 
     // Rent / Price & Location strip
     if (hasPriceOrLoc) {
-      cursorY += 28;
-      roundRect(ctx, 90, cursorY, areaW, priceBoxH, 24);
+      cursorY += 26;
+      roundRect(ctx, (W - areaW) / 2, cursorY, areaW, priceBoxH, 24);
       ctx.fillStyle = theme.card;
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.strokeStyle = theme.border;
       ctx.stroke();
 
       if (price && location) {
         ctx.fillStyle = theme.bodyText;
-        ctx.font = `900 50px "Outfit", Arial, sans-serif`;
-        ctx.fillText(`💰 ${price}`, W / 2, cursorY + 54);
-        ctx.font = `700 36px "Outfit", Arial, sans-serif`;
-        ctx.fillText(`📍 ${location}`, W / 2, cursorY + 116);
+        ctx.font = `900 56px "Outfit", Arial, sans-serif`;
+        ctx.fillText(`💰 ${price}`, W / 2, cursorY + 60);
+        ctx.font = `700 40px "Outfit", Arial, sans-serif`;
+        ctx.fillText(`📍 ${location}`, W / 2, cursorY + 130);
       } else if (price) {
         ctx.fillStyle = theme.bodyText;
-        ctx.font = `900 54px "Outfit", Arial, sans-serif`;
+        ctx.font = `900 60px "Outfit", Arial, sans-serif`;
         ctx.fillText(`💰 ${price}`, W / 2, cursorY + priceBoxH / 2 + 2);
       } else {
         ctx.fillStyle = theme.bodyText;
-        ctx.font = `800 44px "Outfit", Arial, sans-serif`;
+        ctx.font = `800 48px "Outfit", Arial, sans-serif`;
         ctx.fillText(`📍 ${location}`, W / 2, cursorY + priceBoxH / 2 + 2);
       }
       cursorY += priceBoxH;
@@ -285,30 +281,30 @@
 
     // Amenities Grid
     if (hasAmens && amensBoxH > 0) {
-      cursorY += 28;
-      roundRect(ctx, 90, cursorY, areaW, amensBoxH, 24);
+      cursorY += 26;
+      roundRect(ctx, (W - areaW) / 2, cursorY, areaW, amensBoxH, 24);
       ctx.fillStyle = theme.card;
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.strokeStyle = theme.border;
       ctx.stroke();
 
       ctx.fillStyle = theme.bodyText;
-      ctx.font = `800 34px "Outfit", Arial, sans-serif`;
-      ctx.fillText("FEATURES & AMENITIES", W / 2, cursorY + 46);
+      ctx.font = `900 38px "Outfit", Arial, sans-serif`;
+      ctx.fillText("FEATURES & AMENITIES", W / 2, cursorY + 50);
 
       const cols = 2;
       const shown = amens.slice(0, 8);
       const rows = Math.ceil(shown.length / cols);
-      const startY = cursorY + 95;
-      const rowStep = Math.min(76, Math.max(46, (amensBoxH - 110) / Math.max(1, rows)));
+      const startY = cursorY + 102;
+      const rowStep = Math.min(82, Math.max(50, (amensBoxH - 118) / Math.max(1, rows)));
 
       ctx.textAlign = "left";
-      ctx.font = `700 34px "Outfit", Arial, sans-serif`;
+      ctx.font = `700 38px "Outfit", Arial, sans-serif`;
       shown.forEach((am, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
-        const ax = col === 0 ? 150 : W / 2 + 30;
+        const ax = col === 0 ? 115 : W / 2 + 24;
         const ay = startY + row * rowStep + 14;
         ctx.fillStyle = theme.bodyText;
         ctx.fillText(`✔  ${am}`, ax, ay);
@@ -318,24 +314,24 @@
 
     // HUGE Bottom Call-To-Action Phone Banner
     ctx.save();
-    roundRect(ctx, pad, ctaTop, W - pad * 2, ctaH, 34);
+    roundRect(ctx, pad, ctaTop, innerW, ctaH, 24);
     ctx.clip();
     ctx.fillStyle = theme.ctaBg;
-    ctx.fillRect(pad, ctaTop, W - pad * 2, ctaH);
+    ctx.fillRect(pad, ctaTop, innerW, ctaH);
     ctx.restore();
 
     ctx.fillStyle = theme.ctaText;
-    ctx.font = `800 40px "Outfit", Arial, sans-serif`;
-    ctx.fillText(`📞 ${owner}`, W / 2, ctaTop + 72);
+    ctx.font = `900 46px "Outfit", Arial, sans-serif`;
+    ctx.fillText(`📞 ${owner}`, W / 2, ctaTop + 80);
 
-    let phoneFont = 112;
+    let phoneFont = 128;
     ctx.font = `900 ${phoneFont}px "Bungee", Impact, Arial, sans-serif`;
-    while (ctx.measureText(phone).width > W - 180 && phoneFont > 48) {
+    while (ctx.measureText(phone).width > innerW - 90 && phoneFont > 52) {
       phoneFont -= 4;
       ctx.font = `900 ${phoneFont}px "Bungee", Impact, Arial, sans-serif`;
     }
     ctx.fillStyle = theme.ctaPhone;
-    ctx.fillText(phone, W / 2, ctaTop + 188);
+    ctx.fillText(phone, W / 2, ctaTop + 210);
   }
 
   async function exportRentPdf() {
