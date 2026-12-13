@@ -191,8 +191,12 @@
       inpSecondaryLabel.textContent = "Store Number";
       inpSecondary.placeholder = "e.g. 654321";
       secondaryWrap.classList.remove("hidden");
+    } else if (t === "pochi") {
+      inpPrimaryLabel.textContent = "Pochi La Biashara Phone No.";
+      inpPrimary.placeholder = "e.g. 0712 345 678";
+      secondaryWrap.classList.add("hidden");
     } else {
-      inpPrimaryLabel.textContent = "Phone Number (Send Money / Pochi)";
+      inpPrimaryLabel.textContent = "Send Money Phone Number";
       inpPrimary.placeholder = "e.g. 0712 345 678";
       secondaryWrap.classList.add("hidden");
     }
@@ -253,7 +257,7 @@
     const prov = theme.prov;
     const type = selType.value;
     const bizName = (inpBizName.value || "ASTRO WORLD CYBER").trim().toUpperCase();
-    const primary = (inpPrimary.value || (type === "send" ? "0712 345 678" : "5428910")).trim();
+    const primary = (inpPrimary.value || (type === "send" || type === "pochi" ? "0712 345 678" : "5428910")).trim();
     const secondary = (inpSecondary.value || "ACCOUNT").trim();
     const note = (inpNote.value || "Safe · Fast · Instant Payment").trim();
 
@@ -293,7 +297,9 @@
         ? "PAYBILL"
         : type === "agent"
         ? "DEPOSIT · WITHDRAW · REGISTER"
-        : "POCHI LA BIASHARA / SEND MONEY";
+        : type === "pochi"
+        ? "POCHI LA BIASHARA"
+        : "SEND MONEY";
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -339,6 +345,8 @@
         ? "BUSINESS NUMBER"
         : type === "agent"
         ? "AGENT NUMBER"
+        : type === "pochi"
+        ? "POCHI PHONE NUMBER"
         : "PHONE NUMBER";
 
     const secondaryHeading = type === "agent" ? "STORE NUMBER" : "ACCOUNT NUMBER";
