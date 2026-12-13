@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const MM_TO_PT = 72 / 25.4;
 
   const PRESETS = {
@@ -694,16 +694,36 @@
       cancelledSlots.clear();
       populateCountOptions();
       updateThumbs();
+      syncMirrorState();
       drawPreviews();
     });
   }
+  syncMirrorState();
 
-  if (chkCustomPos && cardPosControls) {
+  // The whole Precision Cut & Duplex menu is ALWAYS visible — the position block is just
+  // greyed-out (disabled) until you tick "Custom Position", so nothing jumps around.
+  function syncCardPosState() {
+    const on = !!(chkCustomPos && chkCustomPos.checked);
+    [selAlign, inpPosX, inpPosY, inpShiftX, inpShiftY].forEach((el) => {
+      if (el) el.disabled = !on;
+    });
+    if (cardPosControls) cardPosControls.classList.toggle("is-off", !on);
+  }
+  function syncMirrorState() {
+    // Mirror only matters for 2-page flip printing; grey it out (never hide it) in fold mode
+    if (chkMirrorBack) {
+      chkMirrorBack.disabled = isFoldMode();
+      const row = chkMirrorBack.closest(".toggle-row");
+      if (row) row.classList.toggle("is-off", isFoldMode());
+    }
+  }
+  if (chkCustomPos) {
     chkCustomPos.addEventListener("change", () => {
-      cardPosControls.classList.toggle("hidden", !chkCustomPos.checked);
+      syncCardPosState();
       drawPreviews();
     });
   }
+  syncCardPosState();
 
   selCount.addEventListener("change", () => {
     cancelledSlots.clear();

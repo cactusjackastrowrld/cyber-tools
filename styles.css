@@ -1115,3 +1115,18 @@ html, body {
   font-size: 12px;
   color: var(--mut);
 }
+
+/* Always-visible menus: controls that are not "ticked on" are greyed out instead of hidden */
+.is-off {
+  opacity: 0.45;
+}
+
+.is-off select,
+.is-off input {
+  cursor: not-allowed;
+}
+
+.field select:disabled,
+.field input:disabled {
+  opacity: 0.6;
+}

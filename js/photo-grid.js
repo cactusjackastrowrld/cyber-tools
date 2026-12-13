@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const MM_TO_PT = 72 / 25.4;
 
   const PAPER_SIZES_MM = {
@@ -40,7 +40,8 @@
   const chkDedup = document.getElementById("chkDedup");
   const btnAutoCropAll = document.getElementById("btnAutoCropAll");
   const btnEnhanceAll = document.getElementById("btnEnhanceAll");
-  const btnRevertEnhance = document.getElementById("btnRevertEnhance");
+  const btnRevertEnhance = document.getElementById("btnRevertEnhance"); // now "Revert All"
+  const btnUndo = document.getElementById("btnUndo");
   const btnAddPage = document.getElementById("btnAddPage");
   const statsBar = document.getElementById("statsBar");
   const statUnique = document.getElementById("statUnique");
@@ -48,14 +49,11 @@
   const statDupes = document.getElementById("statDupes");
 
   const selSizeMode = document.getElementById("selSizeMode");
-  const gridOptionsBox = document.getElementById("gridOptionsBox");
-  const customMmBox = document.getElementById("customMmBox");
-  const selPerPage = document.getElementById("selPerPage");
+      const selPerPage = document.getElementById("selPerPage");
   const chkGridCustomPos = document.getElementById("chkGridCustomPos");
   const gridPosBox = document.getElementById("gridPosBox");
   const selGridAlign = document.getElementById("selGridAlign");
-  const customGridRow = document.getElementById("customGridRow");
-  const inpCols = document.getElementById("inpCols");
+    const inpCols = document.getElementById("inpCols");
   const inpRows = document.getElementById("inpRows");
   const rngScale = document.getElementById("rngScale");
   const lblScale = document.getElementById("lblScale");
@@ -213,6 +211,31 @@
     return orient === "landscape" ? { width: h, height: w } : { width: w, height: h };
   }
 
+  // Returns [cols, rows] for the chosen Row/Column format, or null for "auto"
+  function getChosenGrid(orient) {
+    const val = selPerPage.value;
+    if (val === "auto") return null;
+    if (val === "custom") {
+      return [
+        Math.max(1, Math.min(8, parseInt(inpCols.value, 10) || 2)),
+        Math.max(1, Math.min(8, parseInt(inpRows.value, 10) || 2)),
+      ];
+    }
+    const map = {
+      "1": [1, 1],
+      "2_row": [2, 1],
+      "2_col": [1, 2],
+      "3_row": [3, 1],
+      "3_col": [1, 3],
+      "4": [2, 2],
+      "6_row": [3, 2],
+      "6_col": [2, 3],
+      "8": orient === "landscape" ? [4, 2] : [2, 4],
+      "9": [3, 3],
+    };
+    return map[val] || null;
+  }
+
   function getPageLayoutMm(orientOverride) {
     const orient = orientOverride || selOrientation.value;
     const pageMm = getPageMm(orient);
@@ -225,26 +248,10 @@
 
     let cols, rows, cellW, cellH, totalW, totalH;
 
+    const chosenGrid = getChosenGrid(orient);
+
     if (mode === "grid") {
-      const val = selPerPage.value;
-      if (val === "custom") {
-        cols = Math.max(1, Math.min(8, parseInt(inpCols.value, 10) || 2));
-        rows = Math.max(1, Math.min(8, parseInt(inpRows.value, 10) || 2));
-      } else {
-        const explicitMap = {
-          "1": [1, 1],
-          "2_row": [2, 1],
-          "2_col": [1, 2],
-          "3_row": [3, 1],
-          "3_col": [1, 3],
-          "4": [2, 2],
-          "6_row": [3, 2],
-          "6_col": [2, 3],
-          "8": orient === "landscape" ? [4, 2] : [2, 4],
-          "9": [3, 3],
-        };
-        [cols, rows] = explicitMap[val] || [2, 2];
-      }
+      [cols, rows] = chosenGrid || [2, 2];
       const scale = Math.max(0.3, Math.min(1, (parseInt(rngScale.value, 10) || 100) / 100));
       const baseCellW = (availW - (cols - 1) * gap) / cols;
       const baseCellH = (availH - (rows - 1) * gap) / rows;
@@ -264,6 +271,11 @@
       cellH = Math.min(dims.h, availH);
       cols = Math.max(1, Math.floor((availW + gap) / (cellW + gap)));
       rows = Math.max(1, Math.floor((availH + gap) / (cellH + gap)));
+      // Row / Column Format applies to exact-size presets too (caps how many fit)
+      if (chosenGrid) {
+        cols = Math.min(cols, chosenGrid[0]);
+        rows = Math.min(rows, chosenGrid[1]);
+      }
       totalW = cols * cellW + (cols - 1) * gap;
       totalH = rows * cellH + (rows - 1) * gap;
     }
@@ -360,6 +372,7 @@
   function duplicateSlotItem(slotIdx, copies = 1) {
     const item = state.slots[slotIdx];
     if (!item) return;
+    pushUndo();
     for (let c = 0; c < copies; c++) {
       const freeIdx = findNextFreeSlot(slotIdx + 1);
       state.slots[freeIdx] = cloneItem(item);
@@ -369,6 +382,7 @@
   }
 
   function removeSlot(slotIdx) {
+    pushUndo();
     state.slots[slotIdx] = null;
     // Trim trailing nulls
     while (state.slots.length > 0 && !state.slots[state.slots.length - 1]) {
@@ -380,6 +394,7 @@
   async function rotateSlot(slotIdx) {
     const item = state.slots[slotIdx];
     if (!item) return;
+    pushUndo();
     item.rotation = (item.rotation + 90) % 360;
     item.crop = { x: 0, y: 0, w: 1, h: 1 };
     await refreshItemPreview(item);
@@ -389,6 +404,7 @@
   async function toggleEnhanceSlot(slotIdx) {
     const item = state.slots[slotIdx];
     if (!item) return;
+    pushUndo();
     item.enhanced = !item.enhanced;
     await refreshItemPreview(item);
     renderPreview();
@@ -397,6 +413,7 @@
   async function autoCropAll() {
     const filled = state.slots.filter(Boolean);
     if (!filled.length) return;
+    pushUndo();
     btnAutoCropAll.disabled = true;
     statusText.textContent = "Auto-cropping borders on all images...";
     let croppedCount = 0;
@@ -423,6 +440,7 @@
     const filled = state.slots.filter(Boolean);
     if (!filled.length) return;
     const anyOff = filled.some((x) => !x.enhanced);
+    pushUndo();
     btnEnhanceAll.disabled = true;
     for (const item of filled) {
       item.enhanced = anyOff;
@@ -433,22 +451,97 @@
     Astro.showToast(anyOff ? "Scan Enhance ON for all images!" : "Scan Enhance turned OFF.");
   }
 
+  // ==================== UNDO / REVERT ====================
+  const undoStack = [];
+  const UNDO_LIMIT = 40;
+
+  function snapshotState() {
+    return {
+      slots: state.slots.slice(),
+      extraPages: state.extraPages,
+      pageOrients: { ...state.pageOrients },
+      props: state.slots.filter(Boolean).map((it) => ({
+        item: it,
+        rotation: it.rotation,
+        crop: { ...it.crop },
+        enhanced: it.enhanced,
+        bgColor: it.bgColor,
+        bgTol: it.bgTol,
+      })),
+    };
+  }
+
+  function pushUndo() {
+    undoStack.push(snapshotState());
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    if (btnUndo) btnUndo.disabled = false;
+  }
+
+  async function undoLast() {
+    const snap = undoStack.pop();
+    if (!snap) return;
+    state.slots = snap.slots.slice();
+    state.extraPages = snap.extraPages;
+    state.pageOrients = { ...snap.pageOrients };
+    for (const p of snap.props) {
+      const it = p.item;
+      const changed =
+        it.rotation !== p.rotation ||
+        it.enhanced !== p.enhanced ||
+        it.bgColor !== p.bgColor ||
+        it.bgTol !== p.bgTol ||
+        it.crop.x !== p.crop.x ||
+        it.crop.y !== p.crop.y ||
+        it.crop.w !== p.crop.w ||
+        it.crop.h !== p.crop.h;
+      it.rotation = p.rotation;
+      it.crop = { ...p.crop };
+      it.enhanced = p.enhanced;
+      it.bgColor = p.bgColor;
+      it.bgTol = p.bgTol;
+      if (changed) await refreshItemPreview(it);
+    }
+    if (btnUndo) btnUndo.disabled = undoStack.length === 0;
+    renderPreview();
+    Astro.showToast("Undid last change.");
+  }
+
+  function resetItemEdits(item) {
+    item.rotation = 0;
+    item.crop = { x: 0, y: 0, w: 1, h: 1 };
+    item.enhanced = false;
+    item.bgColor = "original";
+    item.bgTol = 38;
+  }
+
+  async function revertSlot(slotIdx) {
+    const item = state.slots[slotIdx];
+    if (!item || isUnmodified(item)) return;
+    pushUndo();
+    resetItemEdits(item);
+    await refreshItemPreview(item);
+    renderPreview();
+    Astro.showToast(`Reverted ${item.name} to original.`);
+  }
+
+  // Revert EVERYTHING (crop, rotation, enhance, background) on every image back to the original
   async function revertAllEnhance() {
     const filled = state.slots.filter(Boolean);
     if (!filled.length) return;
+    pushUndo();
     btnRevertEnhance.disabled = true;
     for (const item of filled) {
-      if (item.enhanced) {
-        item.enhanced = false;
+      if (!isUnmodified(item)) {
+        resetItemEdits(item);
         await refreshItemPreview(item);
       }
     }
-    btnRevertEnhance.disabled = false;
     renderPreview();
-    Astro.showToast("Reverted image enhancement back to original!");
+    Astro.showToast("Reverted all images back to their originals (crop, rotation, enhance & background)!");
   }
 
   function deletePage(pageIndex, perPage) {
+    pushUndo();
     const neededPages = Math.max(1, Math.ceil(Math.max(1, state.slots.length) / perPage));
     if (pageIndex >= neededPages && state.extraPages > 0) {
       state.extraPages--;
@@ -495,6 +588,7 @@
     if (!pendingDrop) return;
     const src = state.slots[pendingDrop.fromIdx];
     if (src) {
+      pushUndo();
       state.slots[pendingDrop.toIdx] = cloneItem(src);
       Astro.showToast(`Copied ${src.name} to slot #${pendingDrop.toIdx + 1}!`);
     }
@@ -505,6 +599,7 @@
   btnDropMove.addEventListener("click", () => {
     if (!pendingDrop) return;
     const { fromIdx, toIdx } = pendingDrop;
+    pushUndo();
     const src = state.slots[fromIdx];
     const dst = state.slots[toIdx] || null;
     state.slots[toIdx] = src;
@@ -535,7 +630,8 @@
     btnExport.disabled = filledCount === 0;
     btnAutoCropAll.disabled = filledCount === 0;
     btnEnhanceAll.disabled = filledCount === 0;
-    if (btnRevertEnhance) btnRevertEnhance.disabled = !state.slots.some((x) => x && x.enhanced);
+    if (btnRevertEnhance) btnRevertEnhance.disabled = !state.slots.some((x) => x && !isUnmodified(x));
+    if (btnUndo) btnUndo.disabled = undoStack.length === 0;
     btnAddPage.disabled = filledCount === 0;
 
     if (totalPages === 0) {
@@ -687,6 +783,9 @@
           toolbar.appendChild(makeBtn("🎨", "Crop & Passport Background", () => openCropModal(slotIdx)));
           toolbar.appendChild(makeBtn("↻", "Rotate 90°", () => rotateSlot(slotIdx)));
           toolbar.appendChild(makeBtn("✨", "Scan Enhance", () => toggleEnhanceSlot(slotIdx)));
+          if (!isUnmodified(item)) {
+            toolbar.appendChild(makeBtn("⟲", "Revert THIS image to original", () => revertSlot(slotIdx)));
+          }
           toolbar.appendChild(makeBtn("×", "Remove", () => removeSlot(slotIdx), "del"));
 
           cell.appendChild(toolbar);
@@ -820,6 +919,8 @@
     if (!item) return;
     cropState.slotIdx = slotIdx;
     cropState.item = item;
+    cropState.preSnap = snapshotState();
+    cropState.origRotation = item.rotation;
     cropState.rect = { ...item.crop };
     cropState.bgColor = item.bgColor || "original";
     cropState.bgTol = item.bgTol || 38;
@@ -898,6 +999,7 @@
   });
 
   btnCropReset.addEventListener("click", async () => {
+    if (cropState.item) cropState.item.rotation = 0;
     cropState.rect = { x: 0, y: 0, w: 1, h: 1 };
     cropState.bgColor = "original";
     buildBgSwatches();
@@ -905,12 +1007,20 @@
   });
 
   btnCropClose.addEventListener("click", () => {
+    if (cropState.item && typeof cropState.origRotation === "number") {
+      cropState.item.rotation = cropState.origRotation;
+    }
     cropModal.classList.add("hidden");
   });
 
   if (btnCropFillA4) {
     btnCropFillA4.addEventListener("click", async () => {
       if (!cropState.item || !cropState.baseCanvas) return;
+      if (cropState.preSnap) {
+        undoStack.push(cropState.preSnap);
+        cropState.preSnap = null;
+        if (btnUndo) btnUndo.disabled = false;
+      }
       cropState.item.crop = { ...cropState.rect };
       cropState.item.bgColor = cropState.bgColor;
       cropState.item.bgTol = cropState.bgTol;
@@ -921,10 +1031,7 @@
       const ch = cropState.rect.h * cropState.baseCanvas.height;
       const targetOrient = cw >= ch ? "landscape" : "portrait";
       selSizeMode.value = "grid";
-      gridOptionsBox.classList.remove("hidden");
-      customMmBox.classList.add("hidden");
       selPerPage.value = "1";
-      customGridRow.classList.add("hidden");
       rngScale.value = "100";
       lblScale.textContent = "100%";
       selPaper.value = "A4";
@@ -942,6 +1049,11 @@
 
   btnCropApply.addEventListener("click", async () => {
     if (!cropState.item) return;
+    if (cropState.preSnap) {
+      undoStack.push(cropState.preSnap);
+      cropState.preSnap = null;
+      if (btnUndo) btnUndo.disabled = false;
+    }
     cropState.item.crop = { ...cropState.rect };
     cropState.item.bgColor = cropState.bgColor;
     cropState.item.bgTol = cropState.bgTol;
@@ -1119,31 +1231,49 @@
     if (e.dataTransfer.files) addFiles(e.dataTransfer.files);
   });
 
+  // The whole Size & Layout menu is ALWAYS visible — nothing hides or swaps when the preset changes.
   selSizeMode.addEventListener("change", () => {
     const m = selSizeMode.value;
-    gridOptionsBox.classList.toggle("hidden", m !== "grid");
-    customMmBox.classList.toggle("hidden", m !== "custom_mm");
-    if (m === "id_card" || m === "passport_ke" || m === "passport_us") {
+    if (EXACT_PRESETS_MM[m]) {
+      inpExactW.value = EXACT_PRESETS_MM[m].w;
+      inpExactH.value = EXACT_PRESETS_MM[m].h;
       chkCutLines.checked = true;
       selOrientation.value = "portrait";
     }
     renderPreview();
   });
 
-  selPerPage.addEventListener("change", () => {
-    customGridRow.classList.toggle("hidden", selPerPage.value !== "custom");
-    renderPreview();
-  });
+  // Typing a custom size automatically switches the preset to "Custom Exact Size"
+  [inpExactW, inpExactH].forEach((el) =>
+    el.addEventListener("input", () => {
+      selSizeMode.value = "custom_mm";
+    })
+  );
 
-  if (chkGridCustomPos && gridPosBox) {
+  // Typing Columns / Rows automatically switches the format to "Custom Columns × Rows"
+  [inpCols, inpRows].forEach((el) =>
+    el.addEventListener("input", () => {
+      selPerPage.value = "custom";
+    })
+  );
+
+  selPerPage.addEventListener("change", renderPreview);
+
+  function syncGridPosState() {
+    const on = !!(chkGridCustomPos && chkGridCustomPos.checked);
+    if (selGridAlign) {
+      selGridAlign.disabled = !on;
+      if (!on) selGridAlign.value = "center_center";
+    }
+    if (gridPosBox) gridPosBox.classList.toggle("is-off", !on);
+  }
+  if (chkGridCustomPos) {
     chkGridCustomPos.addEventListener("change", () => {
-      gridPosBox.classList.toggle("hidden", !chkGridCustomPos.checked);
-      if (!chkGridCustomPos.checked && selGridAlign) {
-        selGridAlign.value = "center_center";
-      }
+      syncGridPosState();
       renderPreview();
     });
   }
+  syncGridPosState();
 
   rngScale.addEventListener("input", () => {
     lblScale.textContent = `${rngScale.value}%`;
@@ -1151,6 +1281,7 @@
   });
 
   btnAddPage.addEventListener("click", () => {
+    pushUndo();
     state.extraPages++;
     renderPreview();
     Astro.showToast("Added a new blank page! Drag photos onto it to copy or move.");
@@ -1167,6 +1298,7 @@
   btnAutoCropAll.addEventListener("click", autoCropAll);
   btnEnhanceAll.addEventListener("click", toggleEnhanceAll);
   if (btnRevertEnhance) btnRevertEnhance.addEventListener("click", revertAllEnhance);
+  if (btnUndo) btnUndo.addEventListener("click", undoLast);
   btnClear.addEventListener("click", clearAll);
   btnExport.addEventListener("click", exportPdf);
 })();
