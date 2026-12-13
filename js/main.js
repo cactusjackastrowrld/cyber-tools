@@ -227,12 +227,15 @@ window.Astro = (() => {
     const visited = new Uint8Array(total);
     const mask = new Uint8Array(total);
 
-    // Sample seed background color from upper-left & upper-right background zones
+    // Sample seed background color slightly inset (6%) so 1-4px dashed cut-line borders
+    // on cropped passport photos never fool the sampler!
+    const inX = Math.max(2, Math.floor(width * 0.06));
+    const inY = Math.max(2, Math.floor(height * 0.06));
     const seedCoords = [
-      [Math.min(width - 1, 3), Math.min(height - 1, 3)],
-      [Math.max(0, width - 4), Math.min(height - 1, 3)],
-      [Math.floor(width * 0.12), Math.min(height - 1, 3)],
-      [Math.floor(width * 0.88), Math.min(height - 1, 3)],
+      [inX, inY],
+      [Math.max(0, width - 1 - inX), inY],
+      [Math.floor(width * 0.16), inY],
+      [Math.floor(width * 0.84), inY],
     ];
     let sr = 0, sg = 0, sb = 0;
     for (const [sx, sy] of seedCoords) {
@@ -246,30 +249,36 @@ window.Astro = (() => {
     sb /= seedCoords.length;
 
     const tolSq = tolerance * tolerance * 3;
-    const stepBarrierSq = 24 * 24 * 3; // stops sharply at clothing/hair/skin boundaries
+    const stepBarrierSq = 32 * 32 * 3; // stops cleanly at clothing/hair/skin boundaries
     const queue = new Int32Array(total);
     let head = 0, tail = 0;
 
     function trySeed(x, y) {
+      if (x < 0 || x >= width || y < 0 || y >= height) return;
       const p = y * width + x;
       if (visited[p]) return;
       const i = p * 4;
       const dr = d[i] - sr;
       const dg = d[i + 1] - sg;
       const db = d[i + 2] - sb;
-      if (dr * dr + dg * dg + db * db <= tolSq) {
+      if (dr * dr + dg * dg + db * db <= tolSq * 1.2) {
         visited[p] = 1;
         mask[p] = 1;
         queue[tail++] = p;
       }
     }
 
-    // Seed ONLY top edge and upper 45% of side edges (never touches shoulders/clothes!)
-    for (let x = 0; x < width; x++) trySeed(x, 0);
+    // Seed along top & inset-top + upper 45% of left/right (skips outer cut-lines, never touches clothes!)
+    for (let x = 0; x < width; x++) {
+      trySeed(x, 0);
+      trySeed(x, inY);
+    }
     const sideLimit = Math.floor(height * 0.45);
     for (let y = 0; y < sideLimit; y++) {
       trySeed(0, y);
+      trySeed(inX, y);
       trySeed(width - 1, y);
+      trySeed(width - 1 - inX, y);
     }
 
     while (head < tail) {
