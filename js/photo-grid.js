@@ -51,6 +51,8 @@
   const gridOptionsBox = document.getElementById("gridOptionsBox");
   const customMmBox = document.getElementById("customMmBox");
   const selPerPage = document.getElementById("selPerPage");
+  const chkGridCustomPos = document.getElementById("chkGridCustomPos");
+  const gridPosBox = document.getElementById("gridPosBox");
   const selGridAlign = document.getElementById("selGridAlign");
   const customGridRow = document.getElementById("customGridRow");
   const inpCols = document.getElementById("inpCols");
@@ -1132,6 +1134,16 @@
     customGridRow.classList.toggle("hidden", selPerPage.value !== "custom");
     renderPreview();
   });
+
+  if (chkGridCustomPos && gridPosBox) {
+    chkGridCustomPos.addEventListener("change", () => {
+      gridPosBox.classList.toggle("hidden", !chkGridCustomPos.checked);
+      if (!chkGridCustomPos.checked && selGridAlign) {
+        selGridAlign.value = "center_center";
+      }
+      renderPreview();
+    });
+  }
 
   rngScale.addEventListener("input", () => {
     lblScale.textContent = `${rngScale.value}%`;

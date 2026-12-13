@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 
   <!-- Client-side libraries (100% browser, works on GitHub Pages) -->
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
@@ -16,15 +16,15 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
 
-  <script src="js/main.js" defer></script>
-  <script src="js/photo-grid.js" defer></script>
-  <script src="js/pdf-organizer.js" defer></script>
-  <script src="js/ocr-word.js" defer></script>
-  <script src="js/compressor.js" defer></script>
-  <script src="js/mpesa-poster.js" defer></script>
-  <script src="js/rental-poster.js" defer></script>
-  <script src="js/forms-print.js" defer></script>
-  <script src="js/cards-duplex.js" defer></script>
+  <script src="js/main.js?v=5" defer></script>
+  <script src="js/photo-grid.js?v=5" defer></script>
+  <script src="js/pdf-organizer.js?v=5" defer></script>
+  <script src="js/ocr-word.js?v=5" defer></script>
+  <script src="js/compressor.js?v=5" defer></script>
+  <script src="js/mpesa-poster.js?v=5" defer></script>
+  <script src="js/rental-poster.js?v=5" defer></script>
+  <script src="js/forms-print.js?v=5" defer></script>
+  <script src="js/cards-duplex.js?v=5" defer></script>
 </head>
 <body>
   <canvas id="stars" aria-hidden="true"></canvas>
@@ -126,7 +126,12 @@
               </select>
             </div>
 
-            <div class="field">
+            <label class="toggle-row">
+              <input id="chkGridCustomPos" type="checkbox" />
+              <span>Custom Position &amp; Row/Column Alignment</span>
+            </label>
+
+            <div id="gridPosBox" class="field hidden">
               <label for="selGridAlign">Position on Page</label>
               <select id="selGridAlign">
                 <option value="center_center" selected>Center-Center (Middle)</option>
@@ -693,11 +698,31 @@
             </select>
           </div>
 
+          <div class="field">
+            <label for="cardDuplexMode">Print Method</label>
+            <select id="cardDuplexMode">
+              <option value="fold_1pg" selected>1-Page Fold &amp; Laminate (Front | Back side-by-side · Zero Mis-cut!)</option>
+              <option value="duplex_2pg">2-Page Back-to-Back (Flip Paper)</option>
+            </select>
+          </div>
+
           <div class="field-row">
             <div class="field">
               <label for="cardCount">Number of Cards</label>
               <select id="cardCount"></select>
             </div>
+            <div class="field">
+              <label for="cardGap">Scissors Gap (mm)</label>
+              <input id="cardGap" type="number" min="0" max="14" step="1" value="6" />
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <input id="chkCardCustomPos" type="checkbox" />
+            <span>Custom Position &amp; Printer Fine-Tune</span>
+          </label>
+
+          <div id="cardPosControls" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
             <div class="field">
               <label for="cardAlign">Position on A4</label>
               <select id="cardAlign">
@@ -707,31 +732,27 @@
                 <option value="top_left">Top-Left</option>
               </select>
             </div>
-          </div>
 
-          <div class="field-row">
-            <div class="field">
-              <label for="cardPosX">Synced Move X: <strong id="lblCardPosX">0 mm</strong></label>
-              <input id="cardPosX" type="range" min="-50" max="50" step="1" value="0" />
+            <div class="field-row">
+              <div class="field">
+                <label for="cardPosX">Synced Move X: <strong id="lblCardPosX">0 mm</strong></label>
+                <input id="cardPosX" type="range" min="-50" max="50" step="1" value="0" />
+              </div>
+              <div class="field">
+                <label for="cardPosY">Synced Move Y: <strong id="lblCardPosY">0 mm</strong></label>
+                <input id="cardPosY" type="range" min="-100" max="100" step="1" value="0" />
+              </div>
             </div>
-            <div class="field">
-              <label for="cardPosY">Synced Move Y: <strong id="lblCardPosY">0 mm</strong></label>
-              <input id="cardPosY" type="range" min="-100" max="100" step="1" value="0" />
-            </div>
-          </div>
 
-          <div class="field-row">
-            <div class="field">
-              <label for="cardGap">Gap (mm)</label>
-              <input id="cardGap" type="number" min="0" max="10" step="0.5" value="2" />
-            </div>
-            <div class="field">
-              <label for="cardShiftX">Back Fine X (mm)</label>
-              <input id="cardShiftX" type="number" min="-8" max="8" step="0.5" value="0" />
-            </div>
-            <div class="field">
-              <label for="cardShiftY">Back Fine Y (mm)</label>
-              <input id="cardShiftY" type="number" min="-8" max="8" step="0.5" value="0" />
+            <div class="field-row">
+              <div class="field">
+                <label for="cardShiftX">Back Fine X (mm)</label>
+                <input id="cardShiftX" type="number" min="-8" max="8" step="0.5" value="0" />
+              </div>
+              <div class="field">
+                <label for="cardShiftY">Back Fine Y (mm)</label>
+                <input id="cardShiftY" type="number" min="-8" max="8" step="0.5" value="0" />
+              </div>
             </div>
           </div>
 
