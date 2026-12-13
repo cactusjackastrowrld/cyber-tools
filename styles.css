@@ -465,13 +465,16 @@ html, body {
   display: block;
 }
 
-/* Per-image hover toolbar */
+/* Per-image hover toolbar (wraps cleanly inside narrow passport cells too!) */
 .cell-toolbar {
   position: absolute;
-  top: 5px;
-  right: 5px;
+  top: 3px;
+  left: 3px;
+  right: 3px;
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -481,13 +484,15 @@ html, body {
 }
 
 .cell-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(5, 3, 15, 0.85);
+  background: rgba(5, 3, 15, 0.88);
   color: #fff;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 700;
   cursor: pointer;
   display: grid;
   place-items: center;

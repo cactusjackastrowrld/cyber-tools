@@ -82,18 +82,18 @@ window.Astro = (() => {
   }
 
   /**
-   * Upgraded Dual-Pass Auto-Crop for IDs, Business Cards, Scanned Documents, and Photos.
-   * Uses per-side background estimation + Sobel gradient energy so uneven lighting
-   * and light-grey scanner beds are trimmed accurately.
-   * Returns { x, y, w, h, changed: boolean } in normalized 0..1 coordinates.
+   * Smart Auto-Crop for Passport Scans, IDs, Business Cards, and Documents.
+   * Finds the dominant backdrop color (ignoring thin outer scanner/screenshot rims),
+   * then finds the tight bounding box of the main foreground subject (works even when
+   * a small passport photo or card sits in one corner of a full A4 scan!).
    */
   function detectAutoCropRect(imgOrCanvas) {
-    const maxSample = 280;
+    const maxSample = 300;
     const srcW = imgOrCanvas.naturalWidth || imgOrCanvas.width;
     const srcH = imgOrCanvas.naturalHeight || imgOrCanvas.height;
     const scale = Math.min(1, maxSample / Math.max(srcW, srcH));
-    const w = Math.max(24, Math.round(srcW * scale));
-    const h = Math.max(24, Math.round(srcH * scale));
+    const w = Math.max(32, Math.round(srcW * scale));
+    const h = Math.max(32, Math.round(srcH * scale));
 
     const c = document.createElement("canvas");
     c.width = w;
@@ -102,107 +102,84 @@ window.Astro = (() => {
     ctx.drawImage(imgOrCanvas, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data;
 
-    // Sample median color of each edge separately
-    function edgeMedian(pixels) {
-      const rs = [], gs = [], bs = [];
-      for (const idx of pixels) {
-        rs.push(data[idx]);
-        gs.push(data[idx + 1]);
-        bs.push(data[idx + 2]);
-      }
-      rs.sort((a, b) => a - b);
-      gs.sort((a, b) => a - b);
-      bs.sort((a, b) => a - b);
-      const m = Math.floor(rs.length / 2);
-      return [rs[m], gs[m], bs[m]];
-    }
+    // Ignore outermost 3% rim (removes black screenshot borders / scanner lid edges)
+    const rimX = Math.max(2, Math.floor(w * 0.03));
+    const rimY = Math.max(2, Math.floor(h * 0.03));
 
-    const topPx = [], botPx = [], leftPx = [], rightPx = [];
-    for (let x = 0; x < w; x++) {
-      topPx.push((0 * w + x) * 4, (1 * w + x) * 4);
-      botPx.push(((h - 1) * w + x) * 4, ((h - 2) * w + x) * 4);
-    }
-    for (let y = 0; y < h; y++) {
-      leftPx.push((y * w + 0) * 4, (y * w + 1) * 4);
-      rightPx.push((y * w + (w - 1)) * 4, (y * w + (w - 2)) * 4);
-    }
-    const bgTop = edgeMedian(topPx);
-    const bgBot = edgeMedian(botPx);
-    const bgLeft = edgeMedian(leftPx);
-    const bgRight = edgeMedian(rightPx);
-
-    // Grayscale for gradient energy (catches white cards on light scanner beds!)
-    const gray = new Float32Array(w * h);
-    for (let i = 0, p = 0; p < w * h; i += 4, p++) {
-      gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    }
-
-    const colorThresh = 32;
-    const gradThresh = 18;
-
-    function rowHasContent(y, bgRef) {
-      let hits = 0;
-      for (let x = 2; x < w - 2; x++) {
+    // Find dominant background color via 16-level quantized RGB histogram inside the rim
+    const hist = new Map();
+    for (let y = rimY; y < h - rimY; y++) {
+      for (let x = rimX; x < w - rimX; x++) {
         const i = (y * w + x) * 4;
-        const cdiff =
-          Math.abs(data[i] - bgRef[0]) +
-          Math.abs(data[i + 1] - bgRef[1]) +
-          Math.abs(data[i + 2] - bgRef[2]);
-        const gy = y > 0 && y < h - 1 ? Math.abs(gray[(y + 1) * w + x] - gray[(y - 1) * w + x]) : 0;
-        const gx = Math.abs(gray[y * w + (x + 1)] - gray[y * w + (x - 1)]);
-        if (cdiff > colorThresh || gx + gy > gradThresh * 2) hits++;
+        const qr = data[i] >> 4;
+        const qg = data[i + 1] >> 4;
+        const qb = data[i + 2] >> 4;
+        const key = (qr << 8) | (qg << 4) | qb;
+        hist.set(key, (hist.get(key) || 0) + 1);
       }
-      return hits >= Math.max(4, Math.floor(w * 0.06));
     }
 
-    function colHasContent(x, bgRef) {
-      let hits = 0;
-      for (let y = 2; y < h - 2; y++) {
+    let bestKey = 0;
+    let bestCount = 0;
+    for (const [k, cnt] of hist.entries()) {
+      if (cnt > bestCount) {
+        bestCount = cnt;
+        bestKey = k;
+      }
+    }
+
+    const bgR = ((bestKey >> 8) & 0xf) * 16 + 8;
+    const bgG = ((bestKey >> 4) & 0xf) * 16 + 8;
+    const bgB = (bestKey & 0xf) * 16 + 8;
+
+    // Build foreground row/column counts (pixels clearly different from dominant backdrop)
+    const diffThresh = 46;
+    const rowHits = new Int32Array(h);
+    const colHits = new Int32Array(w);
+
+    for (let y = rimY; y < h - rimY; y++) {
+      for (let x = rimX; x < w - rimX; x++) {
         const i = (y * w + x) * 4;
-        const cdiff =
-          Math.abs(data[i] - bgRef[0]) +
-          Math.abs(data[i + 1] - bgRef[1]) +
-          Math.abs(data[i + 2] - bgRef[2]);
-        const gx = x > 0 && x < w - 1 ? Math.abs(gray[y * w + (x + 1)] - gray[y * w + (x - 1)]) : 0;
-        const gy = Math.abs(gray[(y + 1) * w + x] - gray[(y - 1) * w + x]);
-        if (cdiff > colorThresh || gx + gy > gradThresh * 2) hits++;
+        const d =
+          Math.abs(data[i] - bgR) +
+          Math.abs(data[i + 1] - bgG) +
+          Math.abs(data[i + 2] - bgB);
+        if (d > diffThresh) {
+          rowHits[y]++;
+          colHits[x]++;
+        }
       }
-      return hits >= Math.max(4, Math.floor(h * 0.06));
     }
 
-    let top = 0;
-    while (top < h * 0.4 && !rowHasContent(top, bgTop)) top++;
-    let bottom = h - 1;
-    while (bottom > h * 0.6 && !rowHasContent(bottom, bgBot)) bottom--;
-    let left = 0;
-    while (left < w * 0.4 && !colHasContent(left, bgLeft)) left++;
-    let right = w - 1;
-    while (right > w * 0.6 && !colHasContent(right, bgRight)) right--;
+    const minRowHits = Math.max(3, Math.floor(w * 0.04));
+    const minColHits = Math.max(3, Math.floor(h * 0.04));
+
+    let top = rimY;
+    while (top < h - rimY - 1 && rowHits[top] < minRowHits) top++;
+    let bottom = h - rimY - 1;
+    while (bottom > top && rowHits[bottom] < minRowHits) bottom--;
+
+    let left = rimX;
+    while (left < w - rimX - 1 && colHits[left] < minColHits) left++;
+    let right = w - rimX - 1;
+    while (right > left && colHits[right] < minColHits) right--;
 
     const cropW = right - left + 1;
     const cropH = bottom - top + 1;
-    if (cropW < w * 0.25 || cropH < h * 0.25) {
+    if (cropW < w * 0.06 || cropH < h * 0.06) {
       return { x: 0, y: 0, w: 1, h: 1, changed: false };
     }
 
-    const changed = top > 2 || left > 2 || bottom < h - 3 || right < w - 3;
+    const changed = top > rimY + 2 || left > rimX + 2 || bottom < h - rimY - 3 || right < w - rimX - 3;
     if (!changed) {
       return { x: 0, y: 0, w: 1, h: 1, changed: false };
     }
 
-    // Small 1% safety margin
-    const padX = Math.max(1, Math.round(w * 0.008));
-    const padY = Math.max(1, Math.round(h * 0.008));
-    left = Math.max(0, left - padX);
-    top = Math.max(0, top - padY);
-    right = Math.min(w - 1, right + padX);
-    bottom = Math.min(h - 1, bottom + padY);
-
     return {
       x: left / w,
       y: top / h,
-      w: (right - left + 1) / w,
-      h: (bottom - top + 1) / h,
+      w: cropW / w,
+      h: cropH / h,
       changed: true,
     };
   }

@@ -645,16 +645,34 @@
 
   async function rebuildCropModalBase() {
     if (!cropState.item) return;
+    // Render the rotated full image without BG first
     const temp = {
       ...cropState.item,
       crop: { x: 0, y: 0, w: 1, h: 1 },
-      bgColor: cropState.bgColor,
+      bgColor: "original",
       bgTol: cropState.bgTol,
     };
-    // Cap at 640px so dragging crop box is instant 60fps with zero lag!
-    cropState.baseCanvas = await renderItemToCanvas(temp, 640);
-    cropCanvas.width = cropState.baseCanvas.width;
-    cropCanvas.height = cropState.baseCanvas.height;
+    const full = await renderItemToCanvas(temp, 640);
+
+    // If a Passport BG color is chosen, apply it INSIDE the current crop rectangle
+    // so you see the exact real result even before clicking Apply!
+    if (cropState.bgColor && cropState.bgColor !== "original") {
+      const rx = Math.round(cropState.rect.x * full.width);
+      const ry = Math.round(cropState.rect.y * full.height);
+      const rw = Math.max(4, Math.round(cropState.rect.w * full.width));
+      const rh = Math.max(4, Math.round(cropState.rect.h * full.height));
+      const sub = document.createElement("canvas");
+      sub.width = rw;
+      sub.height = rh;
+      const sctx = sub.getContext("2d", { willReadFrequently: true });
+      sctx.drawImage(full, rx, ry, rw, rh, 0, 0, rw, rh);
+      Astro.replacePassportBackground(sctx, rw, rh, cropState.bgColor, cropState.bgTol);
+      full.getContext("2d").drawImage(sub, rx, ry);
+    }
+
+    cropState.baseCanvas = full;
+    cropCanvas.width = full.width;
+    cropCanvas.height = full.height;
     scheduleCropDraw();
   }
 
@@ -762,13 +780,17 @@
     });
   }
 
-  btnCropAuto.addEventListener("click", () => {
+  btnCropAuto.addEventListener("click", async () => {
     if (!cropState.baseCanvas) return;
     const res = Astro.detectAutoCropRect(cropState.baseCanvas);
     cropState.rect = { x: res.x, y: res.y, w: res.w, h: res.h };
-    scheduleCropDraw();
+    if (cropState.bgColor !== "original") {
+      await rebuildCropModalBase();
+    } else {
+      scheduleCropDraw();
+    }
     Astro.showToast(
-      res.changed ? "Auto-cropped outer edges!" : "No border found — drag a box on the image to crop manually."
+      res.changed ? "Auto-cropped cleanly!" : "No outer border found — drag a box on the image to crop manually."
     );
   });
 
