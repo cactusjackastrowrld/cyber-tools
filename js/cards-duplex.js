@@ -707,6 +707,15 @@
     [selAlign, inpPosX, inpPosY, inpShiftX, inpShiftY].forEach((el) => {
       if (el) el.disabled = !on;
     });
+    if (!on) {
+      if (selAlign) selAlign.value = "center_center";
+      if (inpPosX) inpPosX.value = "0";
+      if (inpPosY) inpPosY.value = "0";
+      if (inpShiftX) inpShiftX.value = "0";
+      if (inpShiftY) inpShiftY.value = "0";
+      if (lblPosX) lblPosX.textContent = "0 mm";
+      if (lblPosY) lblPosY.textContent = "0 mm";
+    }
     if (cardPosControls) cardPosControls.classList.toggle("is-off", !on);
   }
   function syncMirrorState() {
