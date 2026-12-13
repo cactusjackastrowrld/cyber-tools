@@ -39,6 +39,7 @@
   const chkDedup = document.getElementById("chkDedup");
   const btnAutoCropAll = document.getElementById("btnAutoCropAll");
   const btnEnhanceAll = document.getElementById("btnEnhanceAll");
+  const btnRevertEnhance = document.getElementById("btnRevertEnhance");
   const btnAddPage = document.getElementById("btnAddPage");
   const statsBar = document.getElementById("statsBar");
   const statUnique = document.getElementById("statUnique");
@@ -83,6 +84,7 @@
   const btnCropAuto = document.getElementById("btnCropAuto");
   const btnCropRotate = document.getElementById("btnCropRotate");
   const btnCropReset = document.getElementById("btnCropReset");
+  const btnCropFillA4 = document.getElementById("btnCropFillA4");
   const btnCropApply = document.getElementById("btnCropApply");
   const bgSwatchesEl = document.getElementById("bgSwatches");
   const rngBgTol = document.getElementById("rngBgTol");
@@ -311,7 +313,7 @@
         crop: { x: 0, y: 0, w: 1, h: 1 },
         enhanced: false,
         bgColor: "original",
-        bgTol: 58,
+        bgTol: 38,
       };
       added++;
     }
@@ -401,6 +403,36 @@
     Astro.showToast(anyOff ? "Scan Enhance ON for all images!" : "Scan Enhance turned OFF.");
   }
 
+  async function revertAllEnhance() {
+    const filled = state.slots.filter(Boolean);
+    if (!filled.length) return;
+    btnRevertEnhance.disabled = true;
+    for (const item of filled) {
+      if (item.enhanced) {
+        item.enhanced = false;
+        await refreshItemPreview(item);
+      }
+    }
+    btnRevertEnhance.disabled = false;
+    renderPreview();
+    Astro.showToast("Reverted image enhancement back to original!");
+  }
+
+  function deletePage(pageIndex, perPage) {
+    const neededPages = Math.max(1, Math.ceil(Math.max(1, state.slots.length) / perPage));
+    if (pageIndex >= neededPages && state.extraPages > 0) {
+      state.extraPages--;
+    } else {
+      const start = pageIndex * perPage;
+      state.slots.splice(start, perPage);
+      while (state.slots.length > 0 && !state.slots[state.slots.length - 1]) {
+        state.slots.pop();
+      }
+    }
+    renderPreview();
+    Astro.showToast(`Removed Page ${pageIndex + 1}`);
+  }
+
   function clearAll() {
     state.slots = [];
     state.extraPages = 0;
@@ -472,6 +504,7 @@
     btnExport.disabled = filledCount === 0;
     btnAutoCropAll.disabled = filledCount === 0;
     btnEnhanceAll.disabled = filledCount === 0;
+    if (btnRevertEnhance) btnRevertEnhance.disabled = !state.slots.some((x) => x && x.enhanced);
     btnAddPage.disabled = filledCount === 0;
 
     if (totalPages === 0) {
@@ -512,10 +545,22 @@
       const wrapper = document.createElement("div");
       wrapper.className = "page-wrapper";
 
+      const pageHead = document.createElement("div");
+      pageHead.className = "page-head-row";
+
       const label = document.createElement("div");
       label.className = "page-label";
       label.textContent = `Page ${p + 1} of ${totalPages}`;
-      wrapper.appendChild(label);
+      pageHead.appendChild(label);
+
+      const closePageBtn = document.createElement("button");
+      closePageBtn.className = "page-close-btn";
+      closePageBtn.title = `Close / Delete Page ${p + 1}`;
+      closePageBtn.textContent = "✕ Close Page";
+      closePageBtn.addEventListener("click", () => deletePage(p, perPage));
+      pageHead.appendChild(closePageBtn);
+
+      wrapper.appendChild(pageHead);
 
       const sheet = document.createElement("div");
       sheet.className = `page-sheet ${selOrientation.value}`;
@@ -726,7 +771,7 @@
     cropState.item = item;
     cropState.rect = { ...item.crop };
     cropState.bgColor = item.bgColor || "original";
-    cropState.bgTol = item.bgTol || 58;
+    cropState.bgTol = item.bgTol || 38;
     if (rngBgTol) {
       rngBgTol.value = cropState.bgTol;
       lblBgTol.textContent = cropState.bgTol;
@@ -811,6 +856,36 @@
   btnCropClose.addEventListener("click", () => {
     cropModal.classList.add("hidden");
   });
+
+  if (btnCropFillA4) {
+    btnCropFillA4.addEventListener("click", async () => {
+      if (!cropState.item || !cropState.baseCanvas) return;
+      cropState.item.crop = { ...cropState.rect };
+      cropState.item.bgColor = cropState.bgColor;
+      cropState.item.bgTol = cropState.bgTol;
+      await refreshItemPreview(cropState.item);
+
+      // Auto-orient A4 to match the cropped document (e.g. Landscape for KNEC Result Slip!)
+      const cw = cropState.rect.w * cropState.baseCanvas.width;
+      const ch = cropState.rect.h * cropState.baseCanvas.height;
+      selSizeMode.value = "grid";
+      gridOptionsBox.classList.remove("hidden");
+      customMmBox.classList.add("hidden");
+      selPerPage.value = "1";
+      customGridRow.classList.add("hidden");
+      rngScale.value = "100";
+      lblScale.textContent = "100%";
+      selPaper.value = "A4";
+      selOrientation.value = cw >= ch ? "landscape" : "portrait";
+      selFit.value = "contain";
+      inpMargin.value = "4";
+      chkCutLines.checked = false;
+
+      cropModal.classList.add("hidden");
+      renderPreview();
+      Astro.showToast(`Fitted cropped document to full A4 ${selOrientation.value}!`);
+    });
+  }
 
   btnCropApply.addEventListener("click", async () => {
     if (!cropState.item) return;
@@ -1024,6 +1099,7 @@
 
   btnAutoCropAll.addEventListener("click", autoCropAll);
   btnEnhanceAll.addEventListener("click", toggleEnhanceAll);
+  if (btnRevertEnhance) btnRevertEnhance.addEventListener("click", revertAllEnhance);
   btnClear.addEventListener("click", clearAll);
   btnExport.addEventListener("click", exportPdf);
 })();

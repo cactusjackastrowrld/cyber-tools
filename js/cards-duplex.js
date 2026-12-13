@@ -2,10 +2,10 @@
   const MM_TO_PT = 72 / 25.4;
 
   const PRESETS = {
-    biz_10: { label: "Business Card 10-up (2×5 Portrait · 90×50 mm)", cols: 2, rows: 5, w: 90, h: 50, orient: "portrait" },
-    biz_9: { label: "Business Card 9-up (3×3 Landscape · 90×50 mm)", cols: 3, rows: 3, w: 90, h: 50, orient: "landscape" },
-    id_10: { label: "ID / DL Card 10-up (2×5 Portrait · 85.6×54 mm)", cols: 2, rows: 5, w: 85.6, h: 54, orient: "portrait" },
-    id_8: { label: "ID / DL Card 8-up (2×4 Portrait · 85.6×54 mm)", cols: 2, rows: 4, w: 85.6, h: 54, orient: "portrait" },
+    biz_10: { label: "Business Card (90×50 mm · A4 Portrait · Max 10)", cols: 2, rows: 5, w: 90, h: 50, orient: "portrait" },
+    biz_9: { label: "Business Card (90×50 mm · A4 Landscape · Max 9)", cols: 3, rows: 3, w: 90, h: 50, orient: "landscape" },
+    id_10: { label: "ID / DL Card (85.6×54 mm · A4 Portrait · Max 10)", cols: 2, rows: 5, w: 85.6, h: 54, orient: "portrait" },
+    id_8: { label: "ID / DL Card (85.6×54 mm · A4 Portrait · Max 8)", cols: 2, rows: 4, w: 85.6, h: 54, orient: "portrait" },
   };
 
   const frontInput = document.getElementById("cardFrontInput");
@@ -18,8 +18,15 @@
   const backThumb = document.getElementById("cardBackThumb");
 
   const selPreset = document.getElementById("cardPreset");
+  const selCount = document.getElementById("cardCount");
+  const selAlign = document.getElementById("cardAlign");
   const inpGap = document.getElementById("cardGap");
+  const inpPosX = document.getElementById("cardPosX");
+  const inpPosY = document.getElementById("cardPosY");
+  const lblPosX = document.getElementById("lblCardPosX");
+  const lblPosY = document.getElementById("lblCardPosY");
   const chkCropMarks = document.getElementById("cardCropMarks");
+  const chkCutLines = document.getElementById("cardCutLines");
   const chkMirrorBack = document.getElementById("cardMirrorBack");
   const inpShiftX = document.getElementById("cardShiftX");
   const inpShiftY = document.getElementById("cardShiftY");
@@ -29,10 +36,10 @@
   const backCanvas = document.getElementById("cardBackPreview");
   const cardStatus = document.getElementById("cardStatus");
 
-  const sides = {
-    front: null, // { url, rot, crop:{x,y,w,h}, processedCanvas }
-    back: null,
-  };
+  const sides = { front: null, back: null };
+  // Set of cancelled slot indices (0..count-1); cancelled on BOTH front & mirrored back!
+  const cancelledSlots = new Set();
+  let lastFrontRects = []; // { idx, x, y, w, h } in canvas px for click-to-cancel
 
   function loadImg(url) {
     return new Promise((res, rej) => {
@@ -78,6 +85,20 @@
     return out;
   }
 
+  function populateCountOptions() {
+    const preset = PRESETS[selPreset.value] || PRESETS.biz_10;
+    const maxCards = preset.cols * preset.rows;
+    const prev = parseInt(selCount.value, 10) || maxCards;
+    selCount.innerHTML = "";
+    for (let n = 1; n <= maxCards; n++) {
+      const opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = n === 1 ? "1 card (single)" : n === maxCards ? `${n} cards (max)` : `${n} cards`;
+      selCount.appendChild(opt);
+    }
+    selCount.value = String(Math.min(prev, maxCards));
+  }
+
   async function loadSideFile(which, file) {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -106,20 +127,74 @@
     btnPrint.disabled = !ready;
   }
 
-  function getSheetGeometry() {
+  /**
+   * Computes exact front & synced-back card coordinates (in mm from top-left).
+   * Moving Pos X / Pos Y on Page 1 automatically syncs Page 2 (horizontally mirrored if Mirror Back is checked)!
+   */
+  function getCardPositionsMm() {
     const preset = PRESETS[selPreset.value] || PRESETS.biz_10;
     const pageW = preset.orient === "landscape" ? 297 : 210;
     const pageH = preset.orient === "landscape" ? 210 : 297;
     const gap = Math.max(0, parseFloat(inpGap.value) || 0);
-    const totalW = preset.cols * preset.w + (preset.cols - 1) * gap;
-    const totalH = preset.rows * preset.h + (preset.rows - 1) * gap;
-    const startX = (pageW - totalW) / 2;
-    const startY = (pageH - totalH) / 2;
-    return { preset, pageW, pageH, gap, startX, startY };
+    const count = Math.max(1, Math.min(preset.cols * preset.rows, parseInt(selCount.value, 10) || preset.cols * preset.rows));
+    const align = selAlign.value;
+    const posX = parseFloat(inpPosX.value) || 0;
+    const posY = parseFloat(inpPosY.value) || 0;
+    const backShiftX = parseFloat(inpShiftX.value) || 0;
+    const backShiftY = parseFloat(inpShiftY.value) || 0;
+    const mirror = chkMirrorBack.checked;
+
+    const usedCols = count === 1 ? 1 : Math.min(preset.cols, count);
+    const usedRows = Math.ceil(count / usedCols);
+    const blockW = usedCols * preset.w + (usedCols - 1) * gap;
+    const blockH = usedRows * preset.h + (usedRows - 1) * gap;
+
+    let baseX = (pageW - blockW) / 2;
+    let baseY = (pageH - blockH) / 2;
+    const safeMargin = 12;
+
+    if (align === "top_center") {
+      baseX = (pageW - blockW) / 2;
+      baseY = safeMargin;
+    } else if (align === "center_center") {
+      baseX = (pageW - blockW) / 2;
+      baseY = (pageH - blockH) / 2;
+    } else if (align === "bottom_center") {
+      baseX = (pageW - blockW) / 2;
+      baseY = pageH - safeMargin - blockH;
+    } else if (align === "top_left") {
+      baseX = safeMargin;
+      baseY = safeMargin;
+    }
+
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      const r = Math.floor(i / usedCols);
+      const c = i % usedCols;
+      const fx = baseX + c * (preset.w + gap) + posX;
+      const fy = baseY + r * (preset.h + gap) + posY;
+
+      // Exact mirrored back coordinate for flipping paper along the vertical long edge!
+      const bx = (mirror ? pageW - fx - preset.w : fx) + backShiftX;
+      const by = fy + backShiftY;
+
+      items.push({
+        idx: i,
+        cancelled: cancelledSlots.has(i),
+        fx,
+        fy,
+        bx,
+        by,
+        w: preset.w,
+        h: preset.h,
+      });
+    }
+
+    return { preset, pageW, pageH, items };
   }
 
   function drawSheetCanvas(canvas, sideCanvas, isBack) {
-    const { preset, pageW, pageH, gap, startX, startY } = getSheetGeometry();
+    const { pageW, pageH, items } = getCardPositionsMm();
     const pxPerMm = 3.2;
     canvas.width = Math.round(pageW * pxPerMm);
     canvas.height = Math.round(pageH * pxPerMm);
@@ -128,67 +203,110 @@
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const shiftX = isBack ? parseFloat(inpShiftX.value) || 0 : 0;
-    const shiftY = isBack ? parseFloat(inpShiftY.value) || 0 : 0;
     const showMarks = chkCropMarks.checked;
+    const showCutLines = chkCutLines.checked;
     const markLen = 4 * pxPerMm;
     const markOff = 1.5 * pxPerMm;
 
-    for (let r = 0; r < preset.rows; r++) {
-      for (let c = 0; c < preset.cols; c++) {
-        const xMm = startX + c * (preset.w + gap) + shiftX;
-        const yMm = startY + r * (preset.h + gap) + shiftY;
-        const x = xMm * pxPerMm;
-        const y = yMm * pxPerMm;
-        const w = preset.w * pxPerMm;
-        const h = preset.h * pxPerMm;
+    if (!isBack) lastFrontRects = [];
 
-        if (sideCanvas) {
-          ctx.drawImage(sideCanvas, x, y, w, h);
-        } else {
-          ctx.fillStyle = "#f1f5f9";
-          ctx.fillRect(x, y, w, h);
-          ctx.strokeStyle = "#cbd5e1";
-          ctx.strokeRect(x, y, w, h);
-        }
+    for (const it of items) {
+      const x = (isBack ? it.bx : it.fx) * pxPerMm;
+      const y = (isBack ? it.by : it.fy) * pxPerMm;
+      const w = it.w * pxPerMm;
+      const h = it.h * pxPerMm;
 
-        // Clean outer corner crop marks (no ink inside the card!)
-        if (showMarks) {
-          ctx.strokeStyle = "#334155";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          // Top-left
-          ctx.moveTo(x - markOff - markLen, y);
-          ctx.lineTo(x - markOff, y);
-          ctx.moveTo(x, y - markOff - markLen);
-          ctx.lineTo(x, y - markOff);
-          // Top-right
-          ctx.moveTo(x + w + markOff, y);
-          ctx.lineTo(x + w + markOff + markLen, y);
-          ctx.moveTo(x + w, y - markOff - markLen);
-          ctx.lineTo(x + w, y - markOff);
-          // Bottom-left
-          ctx.moveTo(x - markOff - markLen, y + h);
-          ctx.lineTo(x - markOff, y + h);
-          ctx.moveTo(x, y + h + markOff);
-          ctx.lineTo(x, y + h + markOff + markLen);
-          // Bottom-right
-          ctx.moveTo(x + w + markOff, y + h);
-          ctx.lineTo(x + w + markOff + markLen, y + h);
-          ctx.moveTo(x + w, y + h + markOff);
-          ctx.lineTo(x + w, y + h + markOff + markLen);
-          ctx.stroke();
-        }
+      if (!isBack) lastFrontRects.push({ idx: it.idx, x, y, w, h });
+
+      if (it.cancelled) {
+        // Show subtle cancelled slot box in preview (never printed in PDF!)
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "rgba(255, 77, 109, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = "rgba(255, 77, 109, 0.08)";
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = "#e11d48";
+        ctx.font = "700 14px Outfit, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(isBack ? "✕ Cancelled (Synced)" : "✕ Cancelled (Click to restore)", x + w / 2, y + h / 2);
+        ctx.restore();
+        continue;
+      }
+
+      if (sideCanvas) {
+        ctx.drawImage(sideCanvas, x, y, w, h);
+      } else {
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeRect(x, y, w, h);
+      }
+
+      // Clickable × badge on Page 1 preview
+      if (!isBack) {
+        const bx = x + w - 22;
+        const by = y + 4;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+        ctx.fillRect(bx, by, 18, 18);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "700 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("×", bx + 9, by + 9);
+      }
+
+      if (showCutLines) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      }
+
+      if (showMarks) {
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x - markOff - markLen, y); ctx.lineTo(x - markOff, y);
+        ctx.moveTo(x, y - markOff - markLen); ctx.lineTo(x, y - markOff);
+        ctx.moveTo(x + w + markOff, y); ctx.lineTo(x + w + markOff + markLen, y);
+        ctx.moveTo(x + w, y - markOff - markLen); ctx.lineTo(x + w, y - markOff);
+        ctx.moveTo(x - markOff - markLen, y + h); ctx.lineTo(x - markOff, y + h);
+        ctx.moveTo(x, y + h + markOff); ctx.lineTo(x, y + h + markOff + markLen);
+        ctx.moveTo(x + w + markOff, y + h); ctx.lineTo(x + w + markOff + markLen, y + h);
+        ctx.moveTo(x + w, y + h + markOff); ctx.lineTo(x + w, y + h + markOff + markLen);
+        ctx.stroke();
       }
     }
   }
 
   function drawPreviews() {
-    const { preset } = getSheetGeometry();
+    const { preset, items } = getCardPositionsMm();
+    const activeCount = items.filter((x) => !x.cancelled).length;
     drawSheetCanvas(frontCanvas, sides.front ? sides.front.processedCanvas : null, false);
     drawSheetCanvas(backCanvas, sides.back ? sides.back.processedCanvas : null, true);
-    cardStatus.textContent = `${preset.cols * preset.rows} cards per sheet (${preset.w}×${preset.h} mm · A4 ${preset.orient})`;
+    cardStatus.textContent = `${activeCount} active card(s) (${preset.w}×${preset.h} mm · A4 ${preset.orient}) · Click any card on Page 1 to cancel/restore on both sides`;
   }
+
+  // Click on Page 1 canvas to cancel/restore individual card slots on BOTH pages!
+  frontCanvas.style.cursor = "pointer";
+  frontCanvas.addEventListener("click", (e) => {
+    const rect = frontCanvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * frontCanvas.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * frontCanvas.height;
+    for (const r of lastFrontRects) {
+      if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+        if (cancelledSlots.has(r.idx)) cancelledSlots.delete(r.idx);
+        else cancelledSlots.add(r.idx);
+        drawPreviews();
+        return;
+      }
+    }
+  });
 
   async function autoCropSide(which) {
     const s = sides[which];
@@ -230,10 +348,12 @@
     try {
       const { PDFDocument, rgb } = PDFLib;
       const pdfDoc = await PDFDocument.create();
-      const { preset, pageW, pageH, gap, startX, startY } = getSheetGeometry();
+      const { pageW, pageH, items } = getCardPositionsMm();
+      const activeItems = items.filter((x) => !x.cancelled);
       const pwPt = pageW * MM_TO_PT;
       const phPt = pageH * MM_TO_PT;
       const showMarks = chkCropMarks.checked;
+      const showCutLines = chkCutLines.checked;
       const markLen = 4 * MM_TO_PT;
       const markOff = 1.5 * MM_TO_PT;
 
@@ -242,44 +362,45 @@
         const hiRes = await buildSideCanvas(sideObj, 2200);
         const blob = await new Promise((res) => hiRes.toBlob(res, "image/jpeg", 0.94));
         const img = await pdfDoc.embedJpg(new Uint8Array(await blob.arrayBuffer()));
-
         const page = pdfDoc.addPage([pwPt, phPt]);
-        const shiftX = isBack ? parseFloat(inpShiftX.value) || 0 : 0;
-        const shiftY = isBack ? parseFloat(inpShiftY.value) || 0 : 0;
-        const mirror = isBack && chkMirrorBack.checked;
 
-        for (let r = 0; r < preset.rows; r++) {
-          for (let c = 0; c < preset.cols; c++) {
-            const colIdx = mirror ? preset.cols - 1 - c : c;
-            const xMm = startX + colIdx * (preset.w + gap) + shiftX;
-            const yMm = startY + r * (preset.h + gap) + shiftY;
-            const x = xMm * MM_TO_PT;
-            const w = preset.w * MM_TO_PT;
-            const h = preset.h * MM_TO_PT;
-            const y = phPt - (yMm + preset.h) * MM_TO_PT;
+        for (const it of activeItems) {
+          const xMm = isBack ? it.bx : it.fx;
+          const yMm = isBack ? it.by : it.fy;
+          const x = xMm * MM_TO_PT;
+          const w = it.w * MM_TO_PT;
+          const h = it.h * MM_TO_PT;
+          const y = phPt - (yMm + it.h) * MM_TO_PT;
 
-            page.drawImage(img, { x, y, width: w, height: h });
+          page.drawImage(img, { x, y, width: w, height: h });
 
-            if (showMarks) {
-              const col = rgb(0.25, 0.25, 0.25);
-              const t = 0.55;
-              const segs = [
-                // Bottom-left
-                [x - markOff - markLen, y, x - markOff, y],
-                [x, y - markOff - markLen, x, y - markOff],
-                // Bottom-right
-                [x + w + markOff, y, x + w + markOff + markLen, y],
-                [x + w, y - markOff - markLen, x + w, y - markOff],
-                // Top-left
-                [x - markOff - markLen, y + h, x - markOff, y + h],
-                [x, y + h + markOff, x, y + h + markOff + markLen],
-                // Top-right
-                [x + w + markOff, y + h, x + w + markOff + markLen, y + h],
-                [x + w, y + h + markOff, x + w, y + h + markOff + markLen],
-              ];
-              for (const [x1, y1, x2, y2] of segs) {
-                page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: t, color: col });
-              }
+          if (showCutLines) {
+            page.drawRectangle({
+              x,
+              y,
+              width: w,
+              height: h,
+              borderColor: rgb(0.4, 0.4, 0.4),
+              borderWidth: 0.6,
+              borderDashArray: [4, 3],
+            });
+          }
+
+          if (showMarks) {
+            const col = rgb(0.25, 0.25, 0.25);
+            const t = 0.55;
+            const segs = [
+              [x - markOff - markLen, y, x - markOff, y],
+              [x, y - markOff - markLen, x, y - markOff],
+              [x + w + markOff, y, x + w + markOff + markLen, y],
+              [x + w, y - markOff - markLen, x + w, y - markOff],
+              [x - markOff - markLen, y + h, x - markOff, y + h],
+              [x, y + h + markOff, x, y + h + markOff + markLen],
+              [x + w + markOff, y + h, x + w + markOff + markLen, y + h],
+              [x + w, y + h + markOff, x + w, y + h + markOff + markLen],
+            ];
+            for (const [x1, y1, x2, y2] of segs) {
+              page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: t, color: col });
             }
           }
         }
@@ -289,8 +410,8 @@
       await addCardPage(sides.back, true);
 
       const bytes = await pdfDoc.save();
-      Astro.downloadBlob(new Blob([bytes], { type: "application/pdf" }), `duplex_cards_${selPreset.value}.pdf`);
-      Astro.showToast("Downloaded 2-page duplex cards PDF with precision crop marks!");
+      Astro.downloadBlob(new Blob([bytes], { type: "application/pdf" }), `duplex_cards_${selPreset.value}_${activeItems.length}up.pdf`);
+      Astro.showToast(`Downloaded 2-page PDF (${activeItems.length} synced cards)!`);
     } catch (err) {
       console.error(err);
       Astro.showToast(`PDF error: ${err.message}`);
@@ -301,7 +422,7 @@
   }
 
   function printCards() {
-    const { preset } = getSheetGeometry();
+    const { preset } = getCardPositionsMm();
     const fUrl = sides.front ? frontCanvas.toDataURL("image/png") : "";
     const bUrl = sides.back ? backCanvas.toDataURL("image/png") : "";
     const win = window.open("", "_blank");
@@ -330,7 +451,27 @@
   btnBackCrop.addEventListener("click", () => autoCropSide("back"));
   btnBackRot.addEventListener("click", () => rotateSide("back"));
 
-  [selPreset, inpGap, chkCropMarks, chkMirrorBack, inpShiftX, inpShiftY].forEach((el) => {
+  selPreset.addEventListener("change", () => {
+    cancelledSlots.clear();
+    populateCountOptions();
+    drawPreviews();
+  });
+
+  selCount.addEventListener("change", () => {
+    cancelledSlots.clear();
+    drawPreviews();
+  });
+
+  inpPosX.addEventListener("input", () => {
+    lblPosX.textContent = `${inpPosX.value} mm`;
+    drawPreviews();
+  });
+  inpPosY.addEventListener("input", () => {
+    lblPosY.textContent = `${inpPosY.value} mm`;
+    drawPreviews();
+  });
+
+  [selAlign, inpGap, chkCropMarks, chkCutLines, chkMirrorBack, inpShiftX, inpShiftY].forEach((el) => {
     el.addEventListener("input", drawPreviews);
     el.addEventListener("change", drawPreviews);
   });
@@ -338,5 +479,6 @@
   btnExportPdf.addEventListener("click", exportCardsPdf);
   btnPrint.addEventListener("click", printCards);
 
+  populateCountOptions();
   drawPreviews();
 })();

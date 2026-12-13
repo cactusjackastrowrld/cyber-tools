@@ -81,7 +81,8 @@
 
           <div class="quick-tools">
             <button id="btnAutoCropAll" class="btn alt btn-sm" disabled title="Auto-trim borders on all images">✂️ Auto-Crop All</button>
-            <button id="btnEnhanceAll" class="btn alt btn-sm" disabled title="Toggle CamScanner document enhance on all">✨ Scan Enhance All</button>
+            <button id="btnEnhanceAll" class="btn alt btn-sm" disabled title="Toggle CamScanner document enhance on all">✨ Scan Enhance</button>
+            <button id="btnRevertEnhance" class="btn alt btn-sm" disabled title="Undo image enhancement back to original">↩️ Revert Enhance</button>
             <button id="btnAddPage" class="btn alt btn-sm" disabled title="Add an extra blank page to drag or copy photos onto">➕ Add Page</button>
           </div>
 
@@ -625,7 +626,7 @@
           </div>
         </div>
         <div class="form-viewer-box">
-          <iframe id="formPreviewFrame" title="Form PDF Preview"></iframe>
+          <div id="formPagesContainer" class="form-pages-container"></div>
         </div>
       </section>
     </div>
@@ -676,22 +677,53 @@
 
           <div class="field-row">
             <div class="field">
+              <label for="cardCount">Number of Cards</label>
+              <select id="cardCount"></select>
+            </div>
+            <div class="field">
+              <label for="cardAlign">Position on A4</label>
+              <select id="cardAlign">
+                <option value="center_center" selected>Center-Center (Middle)</option>
+                <option value="top_center">Top-Center</option>
+                <option value="bottom_center">Bottom-Center</option>
+                <option value="top_left">Top-Left</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cardPosX">Synced Move X: <strong id="lblCardPosX">0 mm</strong></label>
+              <input id="cardPosX" type="range" min="-50" max="50" step="1" value="0" />
+            </div>
+            <div class="field">
+              <label for="cardPosY">Synced Move Y: <strong id="lblCardPosY">0 mm</strong></label>
+              <input id="cardPosY" type="range" min="-100" max="100" step="1" value="0" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
               <label for="cardGap">Gap (mm)</label>
               <input id="cardGap" type="number" min="0" max="10" step="0.5" value="2" />
             </div>
             <div class="field">
-              <label for="cardShiftX">Back Shift X (mm)</label>
+              <label for="cardShiftX">Back Fine X (mm)</label>
               <input id="cardShiftX" type="number" min="-8" max="8" step="0.5" value="0" />
             </div>
             <div class="field">
-              <label for="cardShiftY">Back Shift Y (mm)</label>
+              <label for="cardShiftY">Back Fine Y (mm)</label>
               <input id="cardShiftY" type="number" min="-8" max="8" step="0.5" value="0" />
             </div>
           </div>
 
           <label class="toggle-row">
             <input id="cardCropMarks" type="checkbox" checked />
-            <span>Outer printer crop marks (clean cuts, no ink on cards)</span>
+            <span>Outer printer crop marks (corner ticks)</span>
+          </label>
+          <label class="toggle-row">
+            <input id="cardCutLines" type="checkbox" />
+            <span>Full dashed cutting lines around cards</span>
           </label>
           <label class="toggle-row">
             <input id="cardMirrorBack" type="checkbox" checked />
@@ -743,8 +775,8 @@
       <div class="bg-bar">
         <div id="bgSwatches" class="bg-swatches"></div>
         <div class="bg-tol">
-          <label for="rngBgTol">Edge Sensitivity: <strong id="lblBgTol">58</strong></label>
-          <input id="rngBgTol" type="range" min="20" max="110" step="2" value="58" />
+          <label for="rngBgTol">Edge Sensitivity: <strong id="lblBgTol">38</strong></label>
+          <input id="rngBgTol" type="range" min="15" max="90" step="2" value="38" />
         </div>
       </div>
 
@@ -754,7 +786,8 @@
       <div class="modal-actions">
         <button id="btnCropAuto" class="btn alt">🪄 Auto-Crop Edges</button>
         <button id="btnCropRotate" class="btn alt">↻ Rotate 90°</button>
-        <button id="btnCropReset" class="btn alt">Reset</button>
+        <button id="btnCropReset" class="btn alt">↩️ Reset</button>
+        <button id="btnCropFillA4" class="btn alt">📄 Fill Full A4</button>
         <button id="btnCropApply" class="btn">✅ Apply</button>
       </div>
     </div>

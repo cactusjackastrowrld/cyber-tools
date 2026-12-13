@@ -210,11 +210,11 @@ window.Astro = (() => {
   }
 
   /**
-   * Fast Passport Photo Background Replacer (Blue / White / Green / Red / Custom).
-   * Uses BFS flood-fill starting from the outer border (top + upper left/right)
-   * so the person's face & clothes are preserved while replacing the backdrop cleanly.
+   * Fast Passport Photo Background Replacer (Blue / White / Green / Red / Sky).
+   * Seeds ONLY along the top border & upper 45% of left/right borders (never near shoulders/clothes!)
+   * and uses a strict local-edge barrier so hair, skin, and clothing stay untouched.
    */
-  function replacePassportBackground(ctx, width, height, targetHex, tolerance = 58) {
+  function replacePassportBackground(ctx, width, height, targetHex, tolerance = 38) {
     if (!targetHex || targetHex === "original") return;
     const hex = targetHex.replace("#", "");
     const tr = parseInt(hex.slice(0, 2), 16);
@@ -227,12 +227,12 @@ window.Astro = (() => {
     const visited = new Uint8Array(total);
     const mask = new Uint8Array(total);
 
-    // Sample seed background color from top-left & top-right corners
+    // Sample seed background color from upper-left & upper-right background zones
     const seedCoords = [
-      [2, 2],
-      [width - 3, 2],
-      [Math.floor(width * 0.15), 2],
-      [Math.floor(width * 0.85), 2],
+      [Math.min(width - 1, 3), Math.min(height - 1, 3)],
+      [Math.max(0, width - 4), Math.min(height - 1, 3)],
+      [Math.floor(width * 0.12), Math.min(height - 1, 3)],
+      [Math.floor(width * 0.88), Math.min(height - 1, 3)],
     ];
     let sr = 0, sg = 0, sb = 0;
     for (const [sx, sy] of seedCoords) {
@@ -246,6 +246,7 @@ window.Astro = (() => {
     sb /= seedCoords.length;
 
     const tolSq = tolerance * tolerance * 3;
+    const stepBarrierSq = 24 * 24 * 3; // stops sharply at clothing/hair/skin boundaries
     const queue = new Int32Array(total);
     let head = 0, tail = 0;
 
@@ -256,16 +257,16 @@ window.Astro = (() => {
       const dr = d[i] - sr;
       const dg = d[i + 1] - sg;
       const db = d[i + 2] - sb;
-      if (dr * dr + dg * dg + db * db <= tolSq * 1.4) {
+      if (dr * dr + dg * dg + db * db <= tolSq) {
         visited[p] = 1;
         mask[p] = 1;
         queue[tail++] = p;
       }
     }
 
-    // Seed along top border and upper 80% of left/right borders
+    // Seed ONLY top edge and upper 45% of side edges (never touches shoulders/clothes!)
     for (let x = 0; x < width; x++) trySeed(x, 0);
-    const sideLimit = Math.floor(height * 0.85);
+    const sideLimit = Math.floor(height * 0.45);
     for (let y = 0; y < sideLimit; y++) {
       trySeed(0, y);
       trySeed(width - 1, y);
@@ -288,10 +289,11 @@ window.Astro = (() => {
       for (const np of neighbors) {
         if (np < 0 || visited[np]) continue;
         const ni = np * 4;
-        // Compare against both global seed AND immediate neighbor for smooth gradients
         const dr1 = d[ni] - sr, dg1 = d[ni + 1] - sg, db1 = d[ni + 2] - sb;
         const dr2 = d[ni] - pr, dg2 = d[ni + 1] - pg, db2 = d[ni + 2] - pb;
-        if (dr1 * dr1 + dg1 * dg1 + db1 * db1 <= tolSq || (dr2 * dr2 + dg2 * dg2 + db2 * db2 <= 220 && dr1 * dr1 + dg1 * dg1 + db1 * db1 <= tolSq * 1.8)) {
+        const distSeed = dr1 * dr1 + dg1 * dg1 + db1 * db1;
+        const distStep = dr2 * dr2 + dg2 * dg2 + db2 * db2;
+        if (distSeed <= tolSq && distStep <= stepBarrierSq) {
           visited[np] = 1;
           mask[np] = 1;
           queue[tail++] = np;
@@ -299,7 +301,7 @@ window.Astro = (() => {
       }
     }
 
-    // Apply target color with 1px soft edge feathering
+    // Apply target color with subtle 1px anti-aliased fringe
     for (let p = 0; p < total; p++) {
       const i = p * 4;
       if (mask[p]) {
@@ -307,7 +309,6 @@ window.Astro = (() => {
         d[i + 1] = tg;
         d[i + 2] = tb;
       } else {
-        // Soften 1px fringe adjacent to background
         const x = p % width;
         const y = (p - x) / width;
         let bgNeighbors = 0;
@@ -316,7 +317,7 @@ window.Astro = (() => {
         if (y > 0 && mask[p - width]) bgNeighbors++;
         if (y < height - 1 && mask[p + width]) bgNeighbors++;
         if (bgNeighbors >= 2) {
-          const blend = 0.45;
+          const blend = 0.4;
           d[i] = Math.round(d[i] * (1 - blend) + tr * blend);
           d[i + 1] = Math.round(d[i + 1] * (1 - blend) + tg * blend);
           d[i + 2] = Math.round(d[i + 2] * (1 - blend) + tb * blend);
