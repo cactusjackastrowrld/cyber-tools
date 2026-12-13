@@ -27,6 +27,7 @@
   const state = {
     // slots is a sparse array of item objects or null (allows dragging to any slot & blank pages!)
     slots: [], // each non-null: { id, name, file, origUrl, previewUrl, hash, rotation, crop:{x,y,w,h}, enhanced, bgColor, bgTol }
+    pageOrients: {}, // optional per-page orientation overrides: { [pageIdx]: 'portrait'|'landscape' }
     extraPages: 0,
     nextId: 1,
     dragFromSlot: null,
@@ -50,6 +51,7 @@
   const gridOptionsBox = document.getElementById("gridOptionsBox");
   const customMmBox = document.getElementById("customMmBox");
   const selPerPage = document.getElementById("selPerPage");
+  const selGridAlign = document.getElementById("selGridAlign");
   const customGridRow = document.getElementById("customGridRow");
   const inpCols = document.getElementById("inpCols");
   const inpRows = document.getElementById("inpRows");
@@ -199,20 +201,27 @@
     item.previewUrl = URL.createObjectURL(blob);
   }
 
-  function getPageMm() {
-    const [w, h] = PAPER_SIZES_MM[selPaper.value] || PAPER_SIZES_MM.A4;
-    return selOrientation.value === "landscape" ? { width: h, height: w } : { width: w, height: h };
+  function getPageOrient(pageIdx) {
+    return state.pageOrients[pageIdx] || selOrientation.value;
   }
 
-  function getPageLayoutMm() {
-    const pageMm = getPageMm();
+  function getPageMm(orientOverride) {
+    const orient = orientOverride || selOrientation.value;
+    const [w, h] = PAPER_SIZES_MM[selPaper.value] || PAPER_SIZES_MM.A4;
+    return orient === "landscape" ? { width: h, height: w } : { width: w, height: h };
+  }
+
+  function getPageLayoutMm(orientOverride) {
+    const orient = orientOverride || selOrientation.value;
+    const pageMm = getPageMm(orient);
     const margin = Math.max(0, parseFloat(inpMargin.value) || 0);
     const gap = Math.max(0, parseFloat(inpGap.value) || 0);
     const mode = selSizeMode.value;
+    const align = selGridAlign ? selGridAlign.value : "center_center";
     const availW = Math.max(10, pageMm.width - 2 * margin);
     const availH = Math.max(10, pageMm.height - 2 * margin);
 
-    let cols, rows, cellW, cellH, offsetX, offsetY;
+    let cols, rows, cellW, cellH, totalW, totalH;
 
     if (mode === "grid") {
       const val = selPerPage.value;
@@ -220,20 +229,27 @@
         cols = Math.max(1, Math.min(8, parseInt(inpCols.value, 10) || 2));
         rows = Math.max(1, Math.min(8, parseInt(inpRows.value, 10) || 2));
       } else {
-        const n = parseInt(val, 10);
-        const lMap = { 1: [1, 1], 2: [2, 1], 4: [2, 2], 6: [3, 2], 8: [4, 2], 9: [3, 3] };
-        const pMap = { 1: [1, 1], 2: [1, 2], 4: [2, 2], 6: [2, 3], 8: [2, 4], 9: [3, 3] };
-        [cols, rows] = (selOrientation.value === "landscape" ? lMap : pMap)[n] || [2, 2];
+        const explicitMap = {
+          "1": [1, 1],
+          "2_row": [2, 1],
+          "2_col": [1, 2],
+          "3_row": [3, 1],
+          "3_col": [1, 3],
+          "4": [2, 2],
+          "6_row": [3, 2],
+          "6_col": [2, 3],
+          "8": orient === "landscape" ? [4, 2] : [2, 4],
+          "9": [3, 3],
+        };
+        [cols, rows] = explicitMap[val] || [2, 2];
       }
       const scale = Math.max(0.3, Math.min(1, (parseInt(rngScale.value, 10) || 100) / 100));
       const baseCellW = (availW - (cols - 1) * gap) / cols;
       const baseCellH = (availH - (rows - 1) * gap) / rows;
       cellW = baseCellW * scale;
       cellH = baseCellH * scale;
-      const totalW = cols * cellW + (cols - 1) * gap;
-      const totalH = rows * cellH + (rows - 1) * gap;
-      offsetX = (pageMm.width - totalW) / 2;
-      offsetY = (pageMm.height - totalH) / 2;
+      totalW = cols * cellW + (cols - 1) * gap;
+      totalH = rows * cellH + (rows - 1) * gap;
     } else {
       const dims =
         mode === "custom_mm"
@@ -246,8 +262,20 @@
       cellH = Math.min(dims.h, availH);
       cols = Math.max(1, Math.floor((availW + gap) / (cellW + gap)));
       rows = Math.max(1, Math.floor((availH + gap) / (cellH + gap)));
-      const totalW = cols * cellW + (cols - 1) * gap;
+      totalW = cols * cellW + (cols - 1) * gap;
+      totalH = rows * cellH + (rows - 1) * gap;
+    }
+
+    let offsetX = (pageMm.width - totalW) / 2;
+    let offsetY = (pageMm.height - totalH) / 2;
+    if (align === "top_center") {
       offsetX = (pageMm.width - totalW) / 2;
+      offsetY = margin;
+    } else if (align === "bottom_center") {
+      offsetX = (pageMm.width - totalW) / 2;
+      offsetY = pageMm.height - margin - totalH;
+    } else if (align === "top_left") {
+      offsetX = margin;
       offsetY = margin;
     }
 
@@ -263,7 +291,7 @@
       }
     }
 
-    return { pageMm, cols, rows, cellW, cellH, cells };
+    return { orient, pageMm, cols, rows, cellW, cellH, cells };
   }
 
   function findNextFreeSlot(startAt = 0) {
@@ -435,6 +463,7 @@
 
   function clearAll() {
     state.slots = [];
+    state.pageOrients = {};
     state.extraPages = 0;
     skippedDupesCount = 0;
     fileInput.value = "";
@@ -542,6 +571,11 @@
     const { pageMm, cells } = layout;
 
     for (let p = 0; p < totalPages; p++) {
+      const pOrient = getPageOrient(p);
+      const pLayout = getPageLayoutMm(pOrient);
+      const pPageMm = pLayout.pageMm;
+      const pCells = pLayout.cells;
+
       const wrapper = document.createElement("div");
       wrapper.className = "page-wrapper";
 
@@ -550,33 +584,48 @@
 
       const label = document.createElement("div");
       label.className = "page-label";
-      label.textContent = `Page ${p + 1} of ${totalPages}`;
+      label.textContent = `Page ${p + 1} of ${totalPages} (${pOrient})`;
       pageHead.appendChild(label);
+
+      const pageControls = document.createElement("div");
+      pageControls.style.display = "flex";
+      pageControls.style.gap = "6px";
+
+      const orientBtn = document.createElement("button");
+      orientBtn.className = "page-orient-btn";
+      orientBtn.title = "Switch orientation for THIS page only";
+      orientBtn.textContent = pOrient === "landscape" ? "🔄 Portrait" : "🔄 Landscape";
+      orientBtn.addEventListener("click", () => {
+        state.pageOrients[p] = pOrient === "landscape" ? "portrait" : "landscape";
+        renderPreview();
+      });
+      pageControls.appendChild(orientBtn);
 
       const closePageBtn = document.createElement("button");
       closePageBtn.className = "page-close-btn";
       closePageBtn.title = `Close / Delete Page ${p + 1}`;
       closePageBtn.textContent = "✕ Close Page";
       closePageBtn.addEventListener("click", () => deletePage(p, perPage));
-      pageHead.appendChild(closePageBtn);
+      pageControls.appendChild(closePageBtn);
 
+      pageHead.appendChild(pageControls);
       wrapper.appendChild(pageHead);
 
       const sheet = document.createElement("div");
-      sheet.className = `page-sheet ${selOrientation.value}`;
-      sheet.style.aspectRatio = `${pageMm.width} / ${pageMm.height}`;
+      sheet.className = `page-sheet ${pOrient}`;
+      sheet.style.aspectRatio = `${pPageMm.width} / ${pPageMm.height}`;
 
       for (let i = 0; i < perPage; i++) {
         const slotIdx = p * perPage + i;
         const item = state.slots[slotIdx] || null;
-        const box = cells[i];
+        const box = pCells[i] || cells[i];
 
         const cell = document.createElement("div");
         cell.className = `sheet-cell${cutLines && item ? " cut-lines" : ""}${!item ? " empty-slot" : ""}`;
-        cell.style.left = `${(box.x / pageMm.width) * 100}%`;
-        cell.style.top = `${(box.y / pageMm.height) * 100}%`;
-        cell.style.width = `${(box.w / pageMm.width) * 100}%`;
-        cell.style.height = `${(box.h / pageMm.height) * 100}%`;
+        cell.style.left = `${(box.x / pPageMm.width) * 100}%`;
+        cell.style.top = `${(box.y / pPageMm.height) * 100}%`;
+        cell.style.width = `${(box.w / pPageMm.width) * 100}%`;
+        cell.style.height = `${(box.h / pPageMm.height) * 100}%`;
 
         // Allow dropping onto ANY slot (empty or occupied!)
         cell.addEventListener("dragover", (e) => {
@@ -865,9 +914,10 @@
       cropState.item.bgTol = cropState.bgTol;
       await refreshItemPreview(cropState.item);
 
-      // Auto-orient A4 to match the cropped document (e.g. Landscape for KNEC Result Slip!)
+      // Auto-orient THIS page to match the cropped document & stretch edge-to-edge on A4!
       const cw = cropState.rect.w * cropState.baseCanvas.width;
       const ch = cropState.rect.h * cropState.baseCanvas.height;
+      const targetOrient = cw >= ch ? "landscape" : "portrait";
       selSizeMode.value = "grid";
       gridOptionsBox.classList.remove("hidden");
       customMmBox.classList.add("hidden");
@@ -876,14 +926,15 @@
       rngScale.value = "100";
       lblScale.textContent = "100%";
       selPaper.value = "A4";
-      selOrientation.value = cw >= ch ? "landscape" : "portrait";
-      selFit.value = "contain";
-      inpMargin.value = "4";
+      state.pageOrients[cropState.slotIdx] = targetOrient;
+      if (countFilledSlots() <= 1) selOrientation.value = targetOrient;
+      selFit.value = "stretch";
+      inpMargin.value = "2";
       chkCutLines.checked = false;
 
       cropModal.classList.add("hidden");
       renderPreview();
-      Astro.showToast(`Fitted cropped document to full A4 ${selOrientation.value}!`);
+      Astro.showToast(`Stretched cropped image to fill full A4 ${targetOrient}!`);
     });
   }
 
@@ -952,17 +1003,20 @@
         if (!pageHasPhoto) continue;
 
         statusText.textContent = `Building PDF: page ${p + 1}...`;
-        const page = pdfDoc.addPage([pageW, pageH]);
+        const pLayout = getPageLayoutMm(getPageOrient(p));
+        const pW = pLayout.pageMm.width * MM_TO_PT;
+        const pH = pLayout.pageMm.height * MM_TO_PT;
+        const page = pdfDoc.addPage([pW, pH]);
 
         for (let idx = 0; idx < perPage; idx++) {
           const item = state.slots[p * perPage + idx];
           if (!item) continue;
-          const box = cells[idx];
+          const box = pLayout.cells[idx] || cells[idx];
 
           const cellX = box.x * MM_TO_PT;
           const cellW = box.w * MM_TO_PT;
           const cellH = box.h * MM_TO_PT;
-          const cellY = pageH - (box.y + box.h) * MM_TO_PT;
+          const cellY = pH - (box.y + box.h) * MM_TO_PT;
 
           const cacheKey = `${item.hash}|${item.rotation}|${item.enhanced}|${item.bgColor}|${item.bgTol}|${item.crop.x.toFixed(3)},${item.crop.y.toFixed(3)},${item.crop.w.toFixed(3)},${item.crop.h.toFixed(3)}`;
           let img = embedCache.get(cacheKey);
@@ -1090,8 +1144,9 @@
     Astro.showToast("Added a new blank page! Drag photos onto it to copy or move.");
   });
 
-  [inpCols, inpRows, inpExactW, inpExactH, selPaper, selOrientation, selFit, inpMargin, inpGap, chkCutLines].forEach(
+  [selGridAlign, inpCols, inpRows, inpExactW, inpExactH, selPaper, selOrientation, selFit, inpMargin, inpGap, chkCutLines].forEach(
     (el) => {
+      if (!el) return;
       el.addEventListener("input", renderPreview);
       el.addEventListener("change", renderPreview);
     }

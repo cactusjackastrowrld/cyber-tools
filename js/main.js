@@ -253,11 +253,16 @@ window.Astro = (() => {
     const queue = new Int32Array(total);
     let head = 0, tail = 0;
 
+    function isLikelySkin(r, g, b) {
+      return r > 75 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 12;
+    }
+
     function trySeed(x, y) {
       if (x < 0 || x >= width || y < 0 || y >= height) return;
       const p = y * width + x;
       if (visited[p]) return;
       const i = p * 4;
+      if (isLikelySkin(d[i], d[i + 1], d[i + 2])) return;
       const dr = d[i] - sr;
       const dg = d[i + 1] - sg;
       const db = d[i + 2] - sb;
@@ -298,6 +303,7 @@ window.Astro = (() => {
       for (const np of neighbors) {
         if (np < 0 || visited[np]) continue;
         const ni = np * 4;
+        if (isLikelySkin(d[ni], d[ni + 1], d[ni + 2])) continue;
         const dr1 = d[ni] - sr, dg1 = d[ni + 1] - sg, db1 = d[ni + 2] - sb;
         const dr2 = d[ni] - pr, dg2 = d[ni + 1] - pg, db2 = d[ni + 2] - pb;
         const distSeed = dr1 * dr1 + dg1 * dg1 + db1 * db1;

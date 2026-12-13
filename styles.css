@@ -1084,3 +1084,34 @@ html, body {
   border-radius: 6px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
 }
+
+/* Per-page orientation toggle & Card side drag-drop */
+.page-orient-btn {
+  border: 1px solid rgba(46, 230, 255, 0.45);
+  background: rgba(46, 230, 255, 0.12);
+  color: var(--cyan);
+  border-radius: 99px;
+  padding: 3px 10px;
+  font: 600 11px "Outfit", sans-serif;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.page-orient-btn:hover {
+  background: var(--cyan);
+  color: #05030f;
+}
+
+.card-side-box.dragover {
+  border-color: var(--cyan);
+  background: rgba(46, 230, 255, 0.12);
+}
+
+.side-drop-hint {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--mut);
+}

@@ -8,12 +8,18 @@
     id_8: { label: "ID / DL Card (85.6×54 mm · A4 Portrait · Max 8)", cols: 2, rows: 4, w: 85.6, h: 54, orient: "portrait" },
   };
 
+  const frontBox = document.getElementById("cardFrontBox");
+  const backBox = document.getElementById("cardBackBox");
+  const frontHint = document.getElementById("cardFrontHint");
+  const backHint = document.getElementById("cardBackHint");
   const frontInput = document.getElementById("cardFrontInput");
   const backInput = document.getElementById("cardBackInput");
   const btnFrontCrop = document.getElementById("btnCardFrontCrop");
   const btnFrontRot = document.getElementById("btnCardFrontRot");
+  const btnFrontClear = document.getElementById("btnCardFrontClear");
   const btnBackCrop = document.getElementById("btnCardBackCrop");
   const btnBackRot = document.getElementById("btnCardBackRot");
+  const btnBackClear = document.getElementById("btnCardBackClear");
   const frontThumb = document.getElementById("cardFrontThumb");
   const backThumb = document.getElementById("cardBackThumb");
 
@@ -113,18 +119,63 @@
     if (sides.front && sides.front.processedCanvas) {
       frontThumb.src = sides.front.processedCanvas.toDataURL("image/jpeg", 0.8);
       frontThumb.classList.remove("hidden");
+      if (frontHint) frontHint.classList.add("hidden");
       btnFrontCrop.disabled = false;
       btnFrontRot.disabled = false;
+      if (btnFrontClear) btnFrontClear.disabled = false;
+    } else {
+      frontThumb.src = "";
+      frontThumb.classList.add("hidden");
+      if (frontHint) frontHint.classList.remove("hidden");
+      btnFrontCrop.disabled = true;
+      btnFrontRot.disabled = true;
+      if (btnFrontClear) btnFrontClear.disabled = true;
     }
     if (sides.back && sides.back.processedCanvas) {
       backThumb.src = sides.back.processedCanvas.toDataURL("image/jpeg", 0.8);
       backThumb.classList.remove("hidden");
+      if (backHint) backHint.classList.add("hidden");
       btnBackCrop.disabled = false;
       btnBackRot.disabled = false;
+      if (btnBackClear) btnBackClear.disabled = false;
+    } else {
+      backThumb.src = "";
+      backThumb.classList.add("hidden");
+      if (backHint) backHint.classList.remove("hidden");
+      btnBackCrop.disabled = true;
+      btnBackRot.disabled = true;
+      if (btnBackClear) btnBackClear.disabled = true;
     }
     const ready = Boolean(sides.front || sides.back);
     btnExportPdf.disabled = !ready;
     btnPrint.disabled = !ready;
+  }
+
+  function clearSide(which) {
+    if (sides[which] && sides[which].url) URL.revokeObjectURL(sides[which].url);
+    sides[which] = null;
+    if (which === "front") frontInput.value = "";
+    else backInput.value = "";
+    updateThumbs();
+    drawPreviews();
+    Astro.showToast(`Removed ${which} side image.`);
+  }
+
+  function wireSideDropZone(boxEl, which) {
+    if (!boxEl) return;
+    boxEl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      boxEl.classList.add("dragover");
+    });
+    boxEl.addEventListener("dragleave", () => boxEl.classList.remove("dragover"));
+    boxEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      boxEl.classList.remove("dragover");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file && (file.type.startsWith("image/") || /\.(jpe?g|png|webp|bmp)$/i.test(file.name))) {
+        loadSideFile(which, file);
+      }
+    });
   }
 
   /**
@@ -446,10 +497,14 @@
 
   frontInput.addEventListener("change", (e) => loadSideFile("front", e.target.files[0]));
   backInput.addEventListener("change", (e) => loadSideFile("back", e.target.files[0]));
+  wireSideDropZone(frontBox, "front");
+  wireSideDropZone(backBox, "back");
   btnFrontCrop.addEventListener("click", () => autoCropSide("front"));
   btnFrontRot.addEventListener("click", () => rotateSide("front"));
+  if (btnFrontClear) btnFrontClear.addEventListener("click", () => clearSide("front"));
   btnBackCrop.addEventListener("click", () => autoCropSide("back"));
   btnBackRot.addEventListener("click", () => rotateSide("back"));
+  if (btnBackClear) btnBackClear.addEventListener("click", () => clearSide("back"));
 
   selPreset.addEventListener("change", () => {
     cancelledSlots.clear();
