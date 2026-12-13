@@ -172,81 +172,133 @@
     ctx.fillStyle = theme.headerText;
     wrapCenterText(ctx, headline, W / 2, pad + 195, W - 180, headSize * 1.08, 2);
 
-    // Middle Content Area
-    let cursorY = pad + headerH + 55;
+    // Middle Content Area — dynamically scales & centers based on what's selected!
+    const ctaH = 290;
+    const ctaTop = H - pad - ctaH;
+    const midTop = pad + headerH + 40;
+    const midBottom = ctaTop - 40;
+    const midH = midBottom - midTop;
 
-    // Room Type Pills
     const displayRooms = rooms.length ? rooms : ["1 BEDROOM", "2 BEDROOM"];
-    ctx.fillStyle = theme.bodyText;
-    ctx.font = `800 36px "Outfit", Arial, sans-serif`;
-    ctx.fillText("AVAILABLE UNITS", W / 2, cursorY);
-    cursorY += 42;
-
-    const pillCols = displayRooms.length === 1 ? 1 : 2;
-    const pillGap = 24;
+    const hasPriceLoc = Boolean(price || location);
+    const hasAmens = amens.length > 0;
     const areaW = W - 180;
-    const pillW = pillCols === 1 ? Math.min(700, areaW) : (areaW - pillGap) / 2;
-    const pillH = 104;
+
+    // Determine room pill layout & sizing based on available space
+    const onlyRooms = !hasPriceLoc && !hasAmens;
+    const roomsAndPrice = hasPriceLoc && !hasAmens;
+
+    let pillCols = displayRooms.length === 1 ? 1 : onlyRooms && displayRooms.length === 2 ? 1 : 2;
+    let pillGapX = 24;
+    let pillGapY = onlyRooms ? 34 : 22;
+    let pillW = pillCols === 1 ? areaW : (areaW - pillGapX) / 2;
+    let pillH;
+
+    if (onlyRooms) {
+      if (displayRooms.length === 1) pillH = 340;
+      else if (displayRooms.length === 2) pillH = 230;
+      else if (displayRooms.length <= 4) pillH = 190;
+      else pillH = 155;
+    } else if (roomsAndPrice) {
+      if (displayRooms.length === 1) pillH = 220;
+      else if (displayRooms.length === 2) pillH = 165;
+      else pillH = 135;
+    } else {
+      pillH = displayRooms.length === 1 ? 140 : 106;
+    }
+
+    const roomRows = Math.ceil(displayRooms.length / pillCols);
+    const roomsLabelH = onlyRooms && displayRooms.length === 1 ? 66 : 48;
+    const roomsBlockH = roomsLabelH + roomRows * pillH + (roomRows - 1) * pillGapY;
+
+    const priceBoxH = hasPriceLoc
+      ? roomsAndPrice
+        ? price && location
+          ? 240
+          : 165
+        : price && location
+        ? 165
+        : 105
+      : 0;
+
+    const blockGap = onlyRooms ? 0 : 34;
+
+    // Vertically center when there are no amenities filling the rest of the page
+    let cursorY = midTop;
+    if (!hasAmens) {
+      const totalContentH = roomsBlockH + (hasPriceLoc ? blockGap + priceBoxH : 0);
+      cursorY = midTop + Math.max(0, (midH - totalContentH) / 2);
+    }
+
+    // 1) Draw Room Type Pills
+    ctx.fillStyle = theme.bodyText;
+    ctx.font = `800 ${onlyRooms && displayRooms.length === 1 ? 48 : 38}px "Outfit", Arial, sans-serif`;
+    ctx.fillText(displayRooms.length === 1 ? "AVAILABLE UNIT" : "AVAILABLE UNITS", W / 2, cursorY + roomsLabelH * 0.35);
+    const pillsStartY = cursorY + roomsLabelH;
 
     displayRooms.forEach((rm, idx) => {
       const r = Math.floor(idx / pillCols);
       const c = idx % pillCols;
       const isLastOdd = pillCols === 2 && idx === displayRooms.length - 1 && displayRooms.length % 2 === 1;
-      const x = isLastOdd ? W / 2 - pillW / 2 : (W - areaW) / 2 + c * (pillW + pillGap);
-      const y = cursorY + r * (pillH + 22);
+      const x =
+        pillCols === 1 || isLastOdd
+          ? W / 2 - pillW / 2
+          : (W - areaW) / 2 + c * (pillW + pillGapX);
+      const y = pillsStartY + r * (pillH + pillGapY);
 
-      roundRect(ctx, x, y, pillW, pillH, 22);
+      roundRect(ctx, x, y, pillW, pillH, onlyRooms && displayRooms.length === 1 ? 36 : 24);
       ctx.fillStyle = theme.pillBg;
       ctx.fill();
 
-      let rFont = 44;
-      ctx.font = `900 ${rFont}px "Outfit", Arial, sans-serif`;
-      while (ctx.measureText(rm.toUpperCase()).width > pillW - 40 && rFont > 26) {
-        rFont -= 2;
-        ctx.font = `900 ${rFont}px "Outfit", Arial, sans-serif`;
+      const labelStr = `🏠 ${rm.toUpperCase()}`;
+      const useDisplayFont = pillH >= 190;
+      let rFont = Math.min(110, Math.round(pillH * 0.42));
+      const family = useDisplayFont ? '"Bungee", Impact, Arial, sans-serif' : '"Outfit", Arial, sans-serif';
+      ctx.font = `900 ${rFont}px ${family}`;
+      while (ctx.measureText(labelStr).width > pillW - 56 && rFont > 26) {
+        rFont -= 3;
+        ctx.font = `900 ${rFont}px ${family}`;
       }
       ctx.fillStyle = theme.pillText;
-      ctx.fillText(`🏠 ${rm.toUpperCase()}`, x + pillW / 2, y + pillH / 2 + 2);
+      ctx.fillText(labelStr, x + pillW / 2, y + pillH / 2 + 3);
     });
 
-    const roomRows = Math.ceil(displayRooms.length / pillCols);
-    cursorY += roomRows * (pillH + 22) + 20;
+    cursorY = pillsStartY + roomRows * pillH + (roomRows - 1) * pillGapY + blockGap;
 
-    // Rent / Price & Location strip
-    if (price || location) {
-      const boxH = price && location ? 160 : 100;
-      roundRect(ctx, 90, cursorY, W - 180, boxH, 24);
+    // 2) Draw Rent / Price & Location strip
+    if (hasPriceLoc) {
+      roundRect(ctx, 90, cursorY, areaW, priceBoxH, 26);
       ctx.fillStyle = theme.card;
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 5;
       ctx.strokeStyle = theme.border;
       ctx.stroke();
 
+      const bigPrice = roomsAndPrice ? 66 : 52;
+      const bigLoc = roomsAndPrice ? 48 : 38;
+
       if (price && location) {
         ctx.fillStyle = theme.bodyText;
-        ctx.font = `900 50px "Outfit", Arial, sans-serif`;
-        ctx.fillText(`💰 ${price}`, W / 2, cursorY + 54);
-        ctx.font = `700 36px "Outfit", Arial, sans-serif`;
-        ctx.fillText(`📍 ${location}`, W / 2, cursorY + 116);
+        ctx.font = `900 ${bigPrice}px "Outfit", Arial, sans-serif`;
+        ctx.fillText(`💰 ${price}`, W / 2, cursorY + priceBoxH * 0.34);
+        ctx.font = `700 ${bigLoc}px "Outfit", Arial, sans-serif`;
+        ctx.fillText(`📍 ${location}`, W / 2, cursorY + priceBoxH * 0.72);
       } else if (price) {
         ctx.fillStyle = theme.bodyText;
-        ctx.font = `900 52px "Outfit", Arial, sans-serif`;
-        ctx.fillText(`💰 ${price}`, W / 2, cursorY + boxH / 2 + 2);
+        ctx.font = `900 ${bigPrice}px "Outfit", Arial, sans-serif`;
+        ctx.fillText(`💰 ${price}`, W / 2, cursorY + priceBoxH / 2 + 2);
       } else {
         ctx.fillStyle = theme.bodyText;
-        ctx.font = `800 42px "Outfit", Arial, sans-serif`;
-        ctx.fillText(`📍 ${location}`, W / 2, cursorY + boxH / 2 + 2);
+        ctx.font = `800 ${bigLoc + 6}px "Outfit", Arial, sans-serif`;
+        ctx.fillText(`📍 ${location}`, W / 2, cursorY + priceBoxH / 2 + 2);
       }
-      cursorY += boxH + 30;
+      cursorY += priceBoxH + blockGap;
     }
 
-    // Amenities Grid
-    const ctaH = 290;
-    const ctaTop = H - pad - ctaH;
-
-    if (amens.length && cursorY + 90 < ctaTop) {
+    // 3) Draw Amenities Grid
+    if (hasAmens && cursorY + 90 < ctaTop) {
       const availH = ctaTop - cursorY - 24;
-      roundRect(ctx, 90, cursorY, W - 180, availH, 24);
+      roundRect(ctx, 90, cursorY, areaW, availH, 24);
       ctx.fillStyle = theme.card;
       ctx.fill();
       ctx.lineWidth = 4;
@@ -261,7 +313,7 @@
       const shown = amens.slice(0, 8);
       const rows = Math.ceil(shown.length / cols);
       const startY = cursorY + 95;
-      const rowStep = Math.min(74, Math.max(46, (availH - 110) / Math.max(1, rows)));
+      const rowStep = Math.min(78, Math.max(46, (availH - 110) / Math.max(1, rows)));
 
       ctx.textAlign = "left";
       ctx.font = `700 34px "Outfit", Arial, sans-serif`;
