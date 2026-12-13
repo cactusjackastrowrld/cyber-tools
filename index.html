@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASTRO WORLD · Cyber Toolkit</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪐</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Client-side libraries (100% browser, works on GitHub Pages) -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+
+  <script src="js/main.js" defer></script>
+  <script src="js/photo-grid.js" defer></script>
+  <script src="js/pdf-organizer.js" defer></script>
+  <script src="js/ocr-word.js" defer></script>
+  <script src="js/compressor.js" defer></script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+
+  <!-- Sticky Astroworld Nav -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo" aria-label="ASTRO WORLD">
+          <span>A</span><span>S</span><span>T</span><span>R</span><span>O</span><span class="gap"></span><span>W</span><span>O</span><span>R</span><span>L</span><span>D</span>
+        </div>
+        <span class="brand-badge">CYBER TOOLKIT</span>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="chip on" data-tab="grid" role="tab" aria-selected="true">🖼️ Photo &amp; ID Grid</button>
+        <button class="chip" data-tab="pdf" role="tab" aria-selected="false">📄 PDF Organizer</button>
+        <button class="chip" data-tab="ocr" role="tab" aria-selected="false">📝 Image → Word</button>
+        <button class="chip" data-tab="compress" role="tab" aria-selected="false">🗜️ Compressor</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== TAB 1: PHOTO & ID GRID ==================== -->
+  <section id="tab-grid" class="tab-panel active">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c0">
+          <h2>1. Add Images</h2>
+          <div id="dropZone" class="drop-zone">
+            <div class="drop-icon">🖼️</div>
+            <p class="drop-title">Drop photos, IDs, or DLs here</p>
+            <p class="drop-sub">JPG, PNG, WebP supported</p>
+            <div class="upload-buttons">
+              <label class="btn alt">
+                Pick Files
+                <input id="fileInput" type="file" accept="image/*" multiple hidden />
+              </label>
+              <label class="btn alt">
+                Pick Folder
+                <input id="folderInput" type="file" accept="image/*" webkitdirectory multiple hidden />
+              </label>
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <input id="chkDedup" type="checkbox" checked />
+            <span>Auto-skip duplicate images</span>
+          </label>
+
+          <div class="quick-tools">
+            <button id="btnAutoCropAll" class="btn alt btn-sm" disabled title="Auto-trim borders on all images">✂️ Auto-Crop All</button>
+            <button id="btnEnhanceAll" class="btn alt btn-sm" disabled title="Toggle CamScanner document enhance on all">✨ Scan Enhance All</button>
+          </div>
+
+          <div id="statsBar" class="stats-bar hidden">
+            <span id="statUnique">0 images</span>
+            <span id="statPages">0 pages</span>
+            <span id="statDupes" class="badge-dupe hidden">0 duplicates skipped</span>
+          </div>
+        </div>
+
+        <div class="card c1">
+          <h2>2. Size &amp; Layout</h2>
+
+          <div class="field">
+            <label for="selSizeMode">Size Preset</label>
+            <select id="selSizeMode">
+              <option value="grid" selected>Grid Fill (fit page cells)</option>
+              <option value="id_card">ID Card / DL (85.6 × 54 mm)</option>
+              <option value="passport_ke">Passport Photo (35 × 45 mm)</option>
+              <option value="passport_us">US Visa Photo (51 × 51 mm)</option>
+              <option value="custom_mm">Custom Exact Size (mm)…</option>
+            </select>
+          </div>
+
+          <!-- Grid options -->
+          <div id="gridOptionsBox">
+            <div class="field">
+              <label for="selPerPage">Images per page</label>
+              <select id="selPerPage">
+                <option value="1">1 per page (1×1)</option>
+                <option value="2">2 per page (2×1 or 1×2)</option>
+                <option value="4" selected>4 per page (2×2)</option>
+                <option value="6">6 per page (3×2 or 2×3)</option>
+                <option value="8">8 per page (4×2 or 2×4)</option>
+                <option value="9">9 per page (3×3)</option>
+                <option value="custom">Custom grid…</option>
+              </select>
+            </div>
+
+            <div id="customGridRow" class="field-row hidden">
+              <div class="field">
+                <label for="inpCols">Columns</label>
+                <input id="inpCols" type="number" min="1" max="8" value="2" />
+              </div>
+              <div class="field">
+                <label for="inpRows">Rows</label>
+                <input id="inpRows" type="number" min="1" max="8" value="2" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="rngScale">Image Scale: <strong id="lblScale">100%</strong></label>
+              <input id="rngScale" type="range" min="30" max="100" step="5" value="100" />
+            </div>
+          </div>
+
+          <!-- Custom exact mm options -->
+          <div id="customMmBox" class="field-row hidden">
+            <div class="field">
+              <label for="inpExactW">Width (mm)</label>
+              <input id="inpExactW" type="number" min="15" max="280" step="0.5" value="85.6" />
+            </div>
+            <div class="field">
+              <label for="inpExactH">Height (mm)</label>
+              <input id="inpExactH" type="number" min="15" max="280" step="0.5" value="54" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="selPaper">Paper size</label>
+              <select id="selPaper">
+                <option value="A4" selected>A4 (210×297 mm)</option>
+                <option value="Letter">US Letter</option>
+                <option value="Legal">US Legal</option>
+                <option value="A5">A5</option>
+                <option value="A3">A3</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selOrientation">Orientation</label>
+              <select id="selOrientation">
+                <option value="landscape" selected>Landscape</option>
+                <option value="portrait">Portrait</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="selFit">Image fit</label>
+            <select id="selFit">
+              <option value="cover" selected>Cover (fill cleanly)</option>
+              <option value="contain">Contain (no cropping)</option>
+              <option value="stretch">Stretch to fit</option>
+            </select>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="inpMargin">Margin (mm)</label>
+              <input id="inpMargin" type="number" min="0" max="30" step="1" value="8" />
+            </div>
+            <div class="field">
+              <label for="inpGap">Gap (mm)</label>
+              <input id="inpGap" type="number" min="0" max="25" step="1" value="4" />
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <input id="chkCutLines" type="checkbox" />
+            <span>Draw dashed cut lines (great for IDs / Passports)</span>
+          </label>
+
+          <div class="field">
+            <label for="inpFilename">Output PDF filename</label>
+            <input id="inpFilename" type="text" value="astroworld_print.pdf" />
+          </div>
+
+          <div class="action-row">
+            <button id="btnClear" class="btn alt" disabled>Clear</button>
+            <button id="btnExport" class="btn" disabled>Download PDF</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2 id="previewTitle">Live Page Preview</h2>
+          <span id="statusText" class="status-text">Hover any image to Crop, Rotate, Scan-Enhance, or Reorder</span>
+        </div>
+        <div id="previewList" class="preview-list">
+          <div class="empty-state">
+            <div class="empty-icon">🪐</div>
+            <p>Ready for Cyber Print Jobs</p>
+            <span>Add photos, IDs, or DLs on the left — auto-crop, rotate upside-down scans, and export print-ready PDFs.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: PDF ORGANIZER & MERGER ==================== -->
+  <section id="tab-pdf" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c2">
+          <h2>1. Add PDFs or Images</h2>
+          <div id="pdfDropZone" class="drop-zone">
+            <div class="drop-icon">📄</div>
+            <p class="drop-title">Drop PDFs &amp; images here</p>
+            <p class="drop-sub">Merge, reorder, rotate, or delete pages</p>
+            <label class="btn alt">
+              Pick PDFs / Images
+              <input id="pdfFileInput" type="file" accept="application/pdf,image/*" multiple hidden />
+            </label>
+          </div>
+          <div id="pdfStats" class="stats-bar hidden">
+            <span id="pdfPageCount">0 pages total</span>
+          </div>
+        </div>
+
+        <div class="card c3">
+          <h2>2. Export Ordered PDF</h2>
+          <p class="helper-text">Drag any page card (or use ◀ ▶ buttons) to arrange in the exact order your customer wants. Rotate upside-down pages or delete extras.</p>
+          <div class="field">
+            <label for="inpPdfOutName">Output filename</label>
+            <input id="inpPdfOutName" type="text" value="merged_ordered.pdf" />
+          </div>
+          <div class="action-row">
+            <button id="btnPdfClear" class="btn alt" disabled>Clear</button>
+            <button id="btnPdfMerge" class="btn" disabled>Download PDF</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2>PDF Page Organizer</h2>
+          <span id="pdfStatus" class="status-text">Upload one or more PDFs (or images) to arrange pages</span>
+        </div>
+        <div id="pdfGrid" class="pdf-thumb-grid">
+          <div class="empty-state">
+            <div class="empty-icon">📑</div>
+            <p>No PDF pages loaded yet</p>
+            <span>Combine multiple customer PDFs &amp; images into one perfectly ordered PDF.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: IMAGE TO WORD (OCR) ==================== -->
+  <section id="tab-ocr" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c4">
+          <h2>1. Upload Text Image</h2>
+          <div id="ocrDropZone" class="drop-zone">
+            <div class="drop-icon">📝</div>
+            <p class="drop-title">Drop a photo of text / notes</p>
+            <p class="drop-sub">Multiple pages supported</p>
+            <label class="btn alt">
+              Pick Image(s)
+              <input id="ocrFileInput" type="file" accept="image/*" multiple hidden />
+            </label>
+          </div>
+          <div class="quick-tools">
+            <button id="btnOcrRotate" class="btn alt btn-sm" disabled>↻ Rotate 90°</button>
+            <button id="btnOcrEnhance" class="btn alt btn-sm" disabled>✨ Enhance Text</button>
+          </div>
+          <button id="btnRunOcr" class="btn" disabled>🔍 Extract Text (OCR)</button>
+          <div id="ocrProgressWrap" class="progress-wrap hidden">
+            <div id="ocrProgressBar" class="progress-bar"></div>
+          </div>
+          <span id="ocrProgressText" class="helper-text"></span>
+        </div>
+
+        <div class="card c0">
+          <h2>2. Word (.docx) Settings</h2>
+          <div class="field-row">
+            <div class="field">
+              <label for="selWordFont">Font</label>
+              <select id="selWordFont">
+                <option value="Times New Roman" selected>Times New Roman</option>
+                <option value="Calibri">Calibri</option>
+                <option value="Arial">Arial</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selWordSize">Font Size</label>
+              <select id="selWordSize">
+                <option value="11">11 pt</option>
+                <option value="12" selected>12 pt</option>
+                <option value="14">14 pt</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="selWordSpacing">Line Spacing</label>
+            <select id="selWordSpacing">
+              <option value="240">Single (1.0)</option>
+              <option value="276" selected>Normal (1.15)</option>
+              <option value="360">1.5 Lines</option>
+              <option value="480">Double (2.0)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="inpWordFilename">Word filename</label>
+            <input id="inpWordFilename" type="text" value="extracted_document.docx" />
+          </div>
+          <button id="btnDownloadWord" class="btn" disabled>💾 Download Word (.docx)</button>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2>Image Preview &amp; Extracted Text</h2>
+          <span id="ocrStatus" class="status-text">Upload an image and click Extract Text</span>
+        </div>
+        <div class="ocr-split">
+          <div class="ocr-img-box">
+            <div id="ocrPreviewEmpty" class="empty-state compact">
+              <div class="empty-icon">📷</div>
+              <p>Image preview</p>
+            </div>
+            <canvas id="ocrCanvas" class="hidden"></canvas>
+          </div>
+          <div class="ocr-text-box">
+            <label for="ocrTextarea">Extracted Text (edit before downloading Word doc):</label>
+            <textarea id="ocrTextarea" placeholder="Extracted text will appear here. You can edit or clean it up before exporting to Times New Roman .docx..."></textarea>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: COMPRESSOR (eCitizen / KRA) ==================== -->
+  <section id="tab-compress" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c1">
+          <h2>Compress for Portals</h2>
+          <p class="helper-text">Shrink large images or PDFs for eCitizen, KRA, KUCCPS, and job portals (e.g. under 1 MB or 2 MB).</p>
+          <div id="compDropZone" class="drop-zone">
+            <div class="drop-icon">🗜️</div>
+            <p class="drop-title">Drop Image or PDF</p>
+            <p class="drop-sub">Converts &amp; shrinks right in browser</p>
+            <label class="btn alt">
+              Pick File(s)
+              <input id="compFileInput" type="file" accept="image/*,application/pdf" multiple hidden />
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="rngCompQuality">Quality: <strong id="lblCompQuality">75%</strong></label>
+            <input id="rngCompQuality" type="range" min="25" max="95" step="5" value="75" />
+          </div>
+
+          <div class="field">
+            <label for="selCompMaxDim">Max Resolution</label>
+            <select id="selCompMaxDim">
+              <option value="1200">1200 px (Smallest · Portals)</option>
+              <option value="1600" selected>1600 px (Balanced · Clear text)</option>
+              <option value="2200">2200 px (High quality)</option>
+            </select>
+          </div>
+
+          <button id="btnRunCompress" class="btn" disabled>⚡ Compress &amp; Download</button>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2>Compression Results</h2>
+          <span id="compStatus" class="status-text">Upload images or PDFs to shrink file size</span>
+        </div>
+        <div id="compResults" class="comp-results">
+          <div class="empty-state">
+            <div class="empty-icon">⚡</div>
+            <p>Instant Portal Compressor</p>
+            <span>Shrink phone photos or scanned PDFs to fit strict upload limits without losing readability.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== MANUAL CROP MODAL ==================== -->
+  <div id="cropModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>✂️ Crop &amp; Scan Adjust</h3>
+        <button id="btnCropClose" class="btn alt btn-sm">✕</button>
+      </div>
+      <p class="helper-text">Drag on the image to draw your crop box, or click Auto-Crop to trim edges automatically.</p>
+      <div class="crop-stage">
+        <canvas id="cropCanvas"></canvas>
+      </div>
+      <div class="modal-actions">
+        <button id="btnCropAuto" class="btn alt">🪄 Auto-Crop Edges</button>
+        <button id="btnCropRotate" class="btn alt">↻ Rotate 90°</button>
+        <button id="btnCropReset" class="btn alt">Reset</button>
+        <button id="btnCropApply" class="btn">✅ Apply Crop</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+</body>
+</html>

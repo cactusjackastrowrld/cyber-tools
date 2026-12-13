@@ -1,0 +1,13 @@
+{
+  "name": "photo-grid-pdf-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot that combines photos into deduplicated print-ready PDF grids",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js"
+  },
+  "dependencies": {
+    "grammy": "^1.30.0",
+    "pdf-lib": "^1.17.1"
+  }
+}
