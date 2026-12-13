@@ -21,6 +21,9 @@
   <script src="js/pdf-organizer.js" defer></script>
   <script src="js/ocr-word.js" defer></script>
   <script src="js/compressor.js" defer></script>
+  <script src="js/mpesa-poster.js" defer></script>
+  <script src="js/rental-poster.js" defer></script>
+  <script src="js/forms-print.js" defer></script>
 </head>
 <body>
   <canvas id="stars" aria-hidden="true"></canvas>
@@ -37,6 +40,9 @@
 
       <nav class="tabs" role="tablist">
         <button class="chip on" data-tab="grid" role="tab" aria-selected="true">🖼️ Photo &amp; ID Grid</button>
+        <button class="chip" data-tab="mpesa" role="tab" aria-selected="false">💚 M-Pesa Poster</button>
+        <button class="chip" data-tab="rental" role="tab" aria-selected="false">🏠 Vacant Rooms</button>
+        <button class="chip" data-tab="forms" role="tab" aria-selected="false">📋 Quick Forms</button>
         <button class="chip" data-tab="pdf" role="tab" aria-selected="false">📄 PDF Organizer</button>
         <button class="chip" data-tab="ocr" role="tab" aria-selected="false">📝 Image → Word</button>
         <button class="chip" data-tab="compress" role="tab" aria-selected="false">🗜️ Compressor</button>
@@ -395,6 +401,206 @@
             <p>Instant Portal Compressor</p>
             <span>Shrink phone photos or scanned PDFs to fit strict upload limits without losing readability.</span>
           </div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 5: M-PESA POSTER MAKER ==================== -->
+  <section id="tab-mpesa" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c2">
+          <h2>Lipa Na M-Pesa Poster</h2>
+          <div class="field">
+            <label for="mpesaType">Poster Type</label>
+            <select id="mpesaType">
+              <option value="till" selected>Buy Goods (Till Number)</option>
+              <option value="paybill">Paybill (Business + Account)</option>
+              <option value="agent">M-Pesa Agent (Agent + Store)</option>
+              <option value="send">Send Money / Pochi La Biashara</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="mpesaBizName">Business / Recipient Name</label>
+            <input id="mpesaBizName" type="text" value="ASTRO WORLD CYBER" placeholder="e.g. MAMA MBOGA SHOP" />
+          </div>
+
+          <div class="field">
+            <label id="mpesaPrimaryLabel" for="mpesaPrimary">Till Number</label>
+            <input id="mpesaPrimary" type="text" value="5428910" placeholder="e.g. 5428910" />
+          </div>
+
+          <div id="mpesaSecondaryWrap" class="field hidden">
+            <label id="mpesaSecondaryLabel" for="mpesaSecondary">Account Number</label>
+            <input id="mpesaSecondary" type="text" value="0712345678" placeholder="e.g. ACCOUNT" />
+          </div>
+
+          <div class="field">
+            <label for="mpesaNote">Footer Message</label>
+            <input id="mpesaNote" type="text" value="Safe · Fast · Instant Payment" />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="mpesaTheme">Style</label>
+              <select id="mpesaTheme">
+                <option value="classic" selected>Classic M-Pesa Green</option>
+                <option value="bold_red">Bold Red &amp; Green</option>
+                <option value="dark_green">Dark Neon Green</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mpesaLayout">Print Size</label>
+              <select id="mpesaLayout">
+                <option value="a4_portrait" selected>A4 Portrait</option>
+                <option value="a4_landscape">A4 Landscape</option>
+                <option value="a5_2up">2 Stickers on 1 A4 (A5)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="btnMpesaPdf" class="btn">📄 PDF</button>
+            <button id="btnMpesaPrint" class="btn alt">🖨️ Print</button>
+            <button id="btnMpesaPng" class="btn alt">🖼️ PNG</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2>M-Pesa Sticker Preview</h2>
+          <span class="status-text">Edits update live — print full A4 or 2 counter stickers per page</span>
+        </div>
+        <div class="poster-preview-wrap">
+          <canvas id="mpesaCanvas" class="poster-canvas"></canvas>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 6: VACANT ROOMS / TO LET POSTER ==================== -->
+  <section id="tab-rental" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c3">
+          <h2>Vacant Rooms Poster</h2>
+
+          <div class="field">
+            <label for="rentHeadline">Poster Headline</label>
+            <input id="rentHeadline" type="text" value="VACANT ROOMS TO LET" placeholder="e.g. NEW APARTMENTS TO LET" />
+          </div>
+
+          <div class="field">
+            <label>Available Room Types</label>
+            <div class="check-grid">
+              <label class="toggle-row"><input type="checkbox" name="rentRoom" value="Single Room" /><span>Single Room</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentRoom" value="Bedsitter" checked /><span>Bedsitter</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentRoom" value="1 Bedroom" checked /><span>1 Bedroom</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentRoom" value="2 Bedroom" /><span>2 Bedroom</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentRoom" value="3 Bedroom" /><span>3 Bedroom</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentRoom" value="Shop / Stall" /><span>Shop / Stall</span></label>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="rentPrice">Rent (optional)</label>
+              <input id="rentPrice" type="text" value="From KSh 8,500 / Month" placeholder="e.g. KSh 10,000" />
+            </div>
+            <div class="field">
+              <label for="rentLocation">Location / Estate</label>
+              <input id="rentLocation" type="text" value="Near Main Stage" placeholder="e.g. Ruaka / Kasarani" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Amenities</label>
+            <div class="check-grid">
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="24/7 Water Supply" checked /><span>24/7 Water</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="Token Electricity" checked /><span>Token Power</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="Free High-Speed Wi-Fi" checked /><span>Free Wi-Fi</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="24/7 Security & CCTV" checked /><span>Security / CCTV</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="Ample Parking" /><span>Parking</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="Spacious & Tiled" /><span>Tiled Rooms</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="Instant Hot Shower" /><span>Hot Shower</span></label>
+              <label class="toggle-row"><input type="checkbox" name="rentAmen" value="Balcony & Laundry Area" /><span>Balcony</span></label>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="rentPhone">Owner / Caretaker Phone</label>
+              <input id="rentPhone" type="text" value="0712 345 678" placeholder="07XX XXX XXX" />
+            </div>
+            <div class="field">
+              <label for="rentOwner">Call Label</label>
+              <input id="rentOwner" type="text" value="CALL / WHATSAPP OWNER" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="rentTheme">Color Theme</label>
+              <select id="rentTheme">
+                <option value="street_yellow" selected>Street Yellow &amp; Black</option>
+                <option value="urgent_red">Urgent Red &amp; White</option>
+                <option value="royal_blue">Royal Navy &amp; Gold</option>
+                <option value="fresh_green">Fresh Emerald &amp; White</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rentLayout">Print Size</label>
+              <select id="rentLayout">
+                <option value="a4_portrait" selected>A4 Full Poster</option>
+                <option value="a5_2up">2 Flyers on 1 A4 (A5)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="btnRentPdf" class="btn">📄 PDF</button>
+            <button id="btnRentPrint" class="btn alt">🖨️ Print</button>
+            <button id="btnRentPng" class="btn alt">🖼️ PNG</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2>Vacant Rooms Poster Preview</h2>
+          <span class="status-text">High-visibility street &amp; gate posters ready for instant print</span>
+        </div>
+        <div class="poster-preview-wrap">
+          <canvas id="rentCanvas" class="poster-canvas"></canvas>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 7: QUICK OFFICIAL FORMS ==================== -->
+  <section id="tab-forms" class="tab-panel">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="card c4">
+          <h2>Official Kenya Forms</h2>
+          <p class="helper-text">Saved right on your site for instant 1-click printing whenever a customer needs them.</p>
+          <div id="formsList" class="forms-list"></div>
+        </div>
+      </aside>
+
+      <section class="preview-pane">
+        <div class="preview-header">
+          <h2 id="formPreviewHeading">🏥 Kenya Police P3 Form</h2>
+          <div class="action-row" style="max-width: 280px;">
+            <button id="btnFormActivePrint" class="btn btn-sm">🖨️ Print Now</button>
+            <button id="btnFormActiveDownload" class="btn alt btn-sm">⬇️ Download PDF</button>
+          </div>
+        </div>
+        <div class="form-viewer-box">
+          <iframe id="formPreviewFrame" title="Form PDF Preview"></iframe>
         </div>
       </section>
     </div>

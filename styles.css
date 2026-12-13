@@ -783,3 +783,89 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Poster Previews (M-Pesa & Vacant Rooms) */
+.poster-preview-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-bottom: 40px;
+}
+
+.poster-canvas {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(139, 92, 255, 0.35);
+  background: #ffffff;
+}
+
+.check-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 10px;
+  background: rgba(10, 6, 24, 0.55);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+/* Official Forms Viewer */
+.forms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-card {
+  background: var(--input-bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.15s;
+}
+
+.form-card.active,
+.form-card:hover {
+  border-color: var(--cyan);
+}
+
+.form-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.form-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.form-card-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.form-card-btns .btn {
+  flex: 1;
+}
+
+.form-viewer-box {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  height: 75vh;
+  min-height: 540px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+}
+
+#formPreviewFrame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
